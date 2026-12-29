@@ -1,0 +1,266 @@
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { examTraps } from "../data/examTraps";
+import { policyLabs } from "../data/policyLabs";
+import { cx } from "../lib/format";
+import { useProgress } from "../state/progress";
+import { CodeBlock } from "../components/ui";
+import { LogForensics } from "../components/LogForensics";
+import type { Outcome } from "../types/content";
+
+const outcomes: { id: Outcome; label: string }[] = [
+  { id: "explicit-allow", label: "Explicit Allow" },
+  { id: "implicit-deny", label: "Implicit Deny" },
+  { id: "explicit-deny", label: "Explicit Deny" },
+];
+
+type LabTab = "policy" | "traps" | "forensics";
+
+export function LabPage() {
+  const [params, setParams] = useSearchParams();
+  const requestedTab = params.get("tab");
+  const tab: LabTab = requestedTab === "traps" || requestedTab === "forensics" ? requestedTab : "policy";
+  const { store, recordLab, recordTrap, clearTrap } = useProgress();
+  const requested = params.get("lab");
+  const requestedDrill = params.get("drill");
+  const activeLab = policyLabs.find((lab) => lab.id === requested) ?? policyLabs[0];
+  const [pickedOutcome, setPickedOutcome] = useState<Outcome | null>(null);
+  const [pickedLine, setPickedLine] = useState<number | null>(null);
+  const [revealed, setRevealed] = useState(false);
+  const [verdict, setVerdict] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    document.title = "Policy and traps · SCS-C03 Prep Hub";
+  }, []);
+
+  useEffect(() => {
+    setPickedOutcome(null);
+    setPickedLine(null);
+    setRevealed(false);
+    setVerdict(null);
+  }, [activeLab.id]);
+
+  function setTab(next: LabTab) {
+    const search = new URLSearchParams(params);
+    search.set("tab", next);
+    setParams(search);
+  }
+
+  function openLab(id: string) {
+    const search = new URLSearchParams(params);
+    search.set("tab", "policy");
+    search.set("lab", id);
+    setParams(search);
+  }
+
+  function openDrill(id: string) {
+    const search = new URLSearchParams(params);
+    search.set("tab", "forensics");
+    search.set("drill", id);
+    setParams(search);
+  }
+
+  const correctLine = activeLab.policy.split("\n").findIndex((line) => line.includes(activeLab.correctLineIncludes ?? "___none___")) + 1;
+
+  function submitOutcome(outcome: Outcome) {
+    if (activeLab.mode !== "outcome" || !activeLab.correctOutcome) return;
+    const correct = outcome === activeLab.correctOutcome;
+    setPickedOutcome(outcome);
+    setVerdict(correct);
+    setRevealed(true);
+    recordLab(activeLab.id, correct);
+  }
+
+  function submitLine() {
+    if (!pickedLine) return;
+    const correct = pickedLine === correctLine;
+    setVerdict(correct);
+    setRevealed(true);
+    recordLab(activeLab.id, correct);
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <p className="text-xs font-medium uppercase tracking-[0.18em] text-aws-orange">Policy evaluation, exam traps, and log forensics</p>
+        <h1 className="mt-1 text-3xl font-semibold">Security analysis lab</h1>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={cx("btn", tab === "policy" ? "bg-aws-orange text-ink-950" : "btn-ghost")} onClick={() => setTab("policy")}>
+          JSON Policy Debugger
+        </button>
+        <button type="button" className={cx("btn", tab === "traps" ? "bg-aws-orange text-ink-950" : "btn-ghost")} onClick={() => setTab("traps")}>
+          Exam Trap Comparisons
+        </button>
+        <button type="button" className={cx("btn", tab === "forensics" ? "bg-aws-orange text-ink-950" : "btn-ghost")} onClick={() => setTab("forensics")}>
+          Log Forensics Drills
+        </button>
+      </div>
+
+      {tab === "policy" && (
+        <div className="grid gap-4 xl:grid-cols-[280px_1fr]">
+          <aside className="space-y-2">
+            {policyLabs.map((lab) => {
+              const row = store.labs[lab.id];
+              return (
+                <button
+                  key={lab.id}
+                  type="button"
+                  onClick={() => openLab(lab.id)}
+                  className={cx("panel w-full p-3 text-left", lab.id === activeLab.id && "ring-1 ring-aws-orange")}
+                >
+                  <p className="font-mono text-xs text-aws-orange">{lab.id}</p>
+                  <p className="text-sm font-medium">{lab.title}</p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {lab.policyType}
+                    {row ? ` · ${row.lastCorrect ? "last answer correct" : "last answer missed"}` : ""}
+                  </p>
+                </button>
+              );
+            })}
+          </aside>
+          <section className="space-y-4">
+            <div className="panel p-4">
+              <p className="font-mono text-sm text-aws-orange">{activeLab.id}</p>
+              <h2 className="text-xl font-semibold">{activeLab.title}</h2>
+              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{activeLab.brief}</p>
+              <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs uppercase tracking-wider text-slate-500">Principal</dt>
+                  <dd className="font-mono text-xs">{activeLab.request.principal}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-wider text-slate-500">Action</dt>
+                  <dd className="font-mono text-xs">{activeLab.request.action}</dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-xs uppercase tracking-wider text-slate-500">Resource</dt>
+                  <dd className="font-mono text-xs">{activeLab.request.resource}</dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-xs uppercase tracking-wider text-slate-500">Request context</dt>
+                  <dd>{activeLab.request.context}</dd>
+                </div>
+              </dl>
+            </div>
+            <CodeBlock
+              code={activeLab.policy}
+              selectedLine={activeLab.mode === "line" ? pickedLine : null}
+              onPickLine={activeLab.mode === "line" && !revealed ? setPickedLine : undefined}
+            />
+            {activeLab.mode === "outcome" ? (
+              <div className="grid gap-2 md:grid-cols-3">
+                {outcomes.map((outcome) => (
+                  <button
+                    key={outcome.id}
+                    type="button"
+                    disabled={revealed}
+                    onClick={() => submitOutcome(outcome.id)}
+                    className={cx(
+                      "btn",
+                      pickedOutcome === outcome.id ? "bg-aws-orange text-ink-950" : "btn-ghost",
+                    )}
+                  >
+                    {outcome.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-sm">Click the broken line, then submit. Selected line: {pickedLine ?? "none"}.</p>
+                <button type="button" className="btn-primary" disabled={!pickedLine || revealed} onClick={submitLine}>
+                  Check line
+                </button>
+              </div>
+            )}
+            {revealed && (
+              <div className="panel p-4">
+                <p className={cx("font-semibold", verdict ? "text-emerald-600 dark:text-emerald-300" : "text-rose-600 dark:text-rose-300")}>
+                  {verdict ? "That matches the evaluation." : "Not this time."}
+                </p>
+                {activeLab.mode === "outcome" && activeLab.correctOutcome && (
+                  <p className="mt-1 text-sm">
+                    Decision: {outcomes.find((item) => item.id === activeLab.correctOutcome)?.label}.
+                  </p>
+                )}
+                {activeLab.mode === "line" && <p className="mt-1 text-sm">The broken line is {correctLine}.</p>}
+                <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6">
+                  {activeLab.steps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {tab === "traps" && (
+        <div className="space-y-4">
+          {examTraps.map((trap) => {
+            const chosen = store.traps[trap.id];
+            const picked = trap.options.find((option) => option.id === chosen);
+            return (
+              <article key={trap.id} className="panel p-5">
+                <p className="font-mono text-xs text-aws-orange">{trap.id}</p>
+                <h2 className="text-xl font-semibold">{trap.title}</h2>
+                <div className={cx("mt-4 grid gap-3", trap.columns.length > 2 ? "lg:grid-cols-3" : "md:grid-cols-2")}>
+                  {trap.columns.map((column) => (
+                    <div key={column.name} className="rounded-xl bg-slate-100 p-3 dark:bg-white/5">
+                      <h3 className="font-semibold">{column.name}</h3>
+                      <ul className="mt-2 list-disc space-y-1 pl-4 text-sm text-slate-700 dark:text-slate-200">
+                        {column.points.map((point) => (
+                          <li key={point}>{point}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-4 text-sm leading-6">{trap.rule}</p>
+                <div className="mt-4 rounded-xl border border-slate-200 p-4 dark:border-white/10">
+                  <p className="text-sm font-medium">{trap.scenario}</p>
+                  <div className="mt-3 space-y-2">
+                    {trap.options.map((option) => (
+                      <button
+                        key={option.id}
+                        type="button"
+                        disabled={Boolean(chosen)}
+                        onClick={() => recordTrap(trap.id, option.id)}
+                        className={cx(
+                          "w-full rounded-lg border px-3 py-2 text-left text-sm",
+                          chosen === option.id ? "border-aws-orange bg-aws-orange/10" : "border-slate-200 dark:border-white/10",
+                        )}
+                      >
+                        {option.text}
+                      </button>
+                    ))}
+                  </div>
+                  {picked && (
+                    <div className="mt-3 space-y-2 text-sm">
+                      <p className={picked.correct ? "text-emerald-600 dark:text-emerald-300" : "text-rose-600 dark:text-rose-300"}>
+                        {picked.correct ? "Correct. " : "Not the best pick. "}
+                        {picked.why}
+                      </p>
+                      {!picked.correct && (
+                        <p className="text-slate-700 dark:text-slate-200">
+                          Better choice: {trap.options.find((option) => option.correct)?.text}{" "}
+                          {trap.options.find((option) => option.correct)?.why}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  {chosen && (
+                    <button type="button" className="btn-ghost mt-3" onClick={() => clearTrap(trap.id)}>
+                      Try again
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+      {tab === "forensics" && <LogForensics requested={requestedDrill} onOpen={openDrill} />}
+    </div>
+  );
+}
