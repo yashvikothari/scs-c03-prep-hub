@@ -4,6 +4,8 @@ A static, browser-only preparation platform for **AWS Certified Security - Speci
 
 The application has no backend. Progress is stored in `localStorage`, and a JSON export/import flow provides a portable backup.
 
+https://www.youtube.com/watch?v=JbRjqdSX7UE
+
 ## Feature set
 
 ### Readiness dashboard
