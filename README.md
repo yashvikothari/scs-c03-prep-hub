@@ -161,6 +161,21 @@ The root `vercel.json` rewrites all paths to `/index.html`, so nested routes suc
 
 Import the repository in Vercel with the Vite preset. Build command: `npm run build`; output directory: `dist`.
 
+## Contributing
+
+All study content is decoupled from the UI inside `src/data/` (`incidents.ts`, `audits.ts`, `mcqs.ts`, `flashcards.ts`, `policyLabs.ts`, `logForensics.ts`, and `examTraps.ts`), so you can contribute without touching React components.
+
+**Contribution rules:**
+1. Keep content PRs scoped strictly to `src/data/` unless fixing a confirmed UI bug.
+2. Use synthetic data only (fake AWS account IDs like `111122223333`, RFC 5737 test IPs, or RFC 1918 VPC CIDRs). Never submit real credentials or real AWS exam dumps.
+3. Verify `npm run build` passes with zero TypeScript errors before opening a PR.
+4. **Review cadence:** I am actively preparing for the SCS-C03 exam, so PRs, edge-case fixes, and feature requests are reviewed in weekend batches.
+
+## Disclaimer
+
+All AWS account IDs, IP addresses, logs, and resource policies in this repository are synthetic data created for certification study. This project is not affiliated with or endorsed by Amazon Web Services (AWS).
+
+
 ## Content extension
 
 All learning content lives in `src/data/` and implements interfaces from `src/types/content.ts`. Add new content records to the relevant data file; page components do not contain question or scenario text.
