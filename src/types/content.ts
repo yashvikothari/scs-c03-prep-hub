@@ -94,6 +94,17 @@ export interface PolicyRequest {
   context: string;
 }
 
+export type PolicyLayer =
+  | "Organizations SCP"
+  | "Permissions Boundary"
+  | "IAM Identity Policy"
+  | "STS Session Policy"
+  | "Resource-Based Policy"
+  | "Direct Role-Session ARN Grant"
+  | "VPC Endpoint Policy"
+  | "KMS Key Policy"
+  | "IAM Trust Policy";
+
 export interface PolicyLab {
   id: string;
   title: string;
@@ -105,6 +116,11 @@ export interface PolicyLab {
   mode: "outcome" | "line";
   correctOutcome?: Outcome;
   correctLineIncludes?: string;
+  /** The single layer that determined or flipped the final verdict. */
+  decisiveLayer: PolicyLayer;
+  /** Replaces the default layer question when a lab needs a more precise one. */
+  layerPrompt?: string;
+  layerRationale?: string;
   steps: string[];
 }
 

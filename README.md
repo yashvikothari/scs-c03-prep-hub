@@ -47,7 +47,7 @@ The expanded scenario bank covers EKS IRSA compromise, CloudTrail and GuardDuty 
 
 ### MCQ and exam simulator
 
-- **24 exam-level questions**, including Choose TWO and Choose THREE items
+- **90 exam-level questions**, including Choose TWO and Choose THREE items
 - Study mode with rationale for the correct answer and every distractor
 - Configurable timed sets with navigation and Flag for Review
 - Dedicated **Full SCS-C03 Mock Exam** mode
@@ -67,7 +67,7 @@ The scaled score is an estimate: `100 + (raw accuracy × 900)`. AWS uses equatin
 
 ### Scenario flashcards
 
-- **30 cards**, five per study track
+- **90 cards**, 15 per study track
 - Mastered, Review, and New queues
 - Domain, AWS service, and bookmark filters
 - Mastery ring and session progress
@@ -77,8 +77,9 @@ The scaled score is an estimate: `100 + (raw accuracy × 900)`. AWS uses equatin
 
 The lab has three tabs:
 
-- **8 JSON policy debugger labs** for IAM policies, SCPs, boundaries, KMS key policies, S3 policies, STS session policies, and VPC endpoint policies
-- **7 exam-trap comparisons** for high-confusion service and policy pairs
+- **22 JSON policy labs** for IAM policies, SCPs, boundaries, KMS key policies, resource-based policies, role trust policies, STS session policies, and VPC endpoint policies
+  - Policy-layer attribution mode: pick the final decision (or broken line) and the policy layer that decided it, with feedback on both
+- **15 exam-trap comparisons** for high-confusion service and policy pairs
 - **10 log-forensics drills** covering:
   - VPC Flow Logs
   - CloudTrail events
@@ -118,10 +119,11 @@ src/
   data/             All exam content, separate from rendering
     incidents.ts    10 SOC scenarios
     audits.ts       10 audit scenarios
-    flashcards.ts   30 scenario cards
-    mcqs.ts         24 exam questions
-    policyLabs.ts   8 policy evaluation labs
-    examTraps.ts    7 comparison drills
+    flashcards.ts   90 scenario cards
+    mcqs.ts         90 exam questions
+    policyLabs.ts   22 policy evaluation labs
+    policyLabs.matrix.json  Expected answer and decisive layer per lab
+    examTraps.ts    15 comparison drills
     logForensics.ts 10 raw-log drills
   lib/              Formatting, readiness, mock-exam weighting
   pages/            Route-level modules
@@ -147,7 +149,15 @@ npm run build
 npm run preview
 ```
 
-`npm run build` runs strict TypeScript checking before creating `dist/`.
+`npm run build` verifies the policy labs and runs strict TypeScript checking before creating `dist/`.
+
+To run only the policy lab check:
+
+```bash
+npm run verify:policy-labs
+```
+
+It compares every lab in `src/data/policyLabs.ts` with `src/data/policyLabs.matrix.json` and fails on missing or duplicate IDs, changed answers or decisive layers, and lost edge-case coverage.
 
 ## Deploy
 
@@ -181,6 +191,8 @@ All AWS account IDs, IP addresses, logs, and resource policies in this repositor
 ## Content extension
 
 All learning content lives in `src/data/` and implements interfaces from `src/types/content.ts`. Add new content records to the relevant data file; page components do not contain question or scenario text.
+
+When you add or change a policy lab, set its `decisiveLayer`, update the matching row in `src/data/policyLabs.matrix.json`, and run `npm run verify:policy-labs`.
 
 For a simulator scenario, keep four inspector tabs, four decision stages, one OPTIMAL/PARTIAL/RISKY choice set per stage, and detailed takeaways. Use fictitious account IDs and credentials. Public IP examples should use RFC 5737 ranges; private VPC topology can use RFC 1918 addresses.
 

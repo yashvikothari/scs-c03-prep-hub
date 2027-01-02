@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "verify:policy-labs": "node scripts/verify-policy-labs.mjs",
+    "build": "npm run verify:policy-labs && tsc --noEmit && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

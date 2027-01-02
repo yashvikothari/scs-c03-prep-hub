@@ -6,13 +6,27 @@ import { cx } from "../lib/format";
 import { useProgress } from "../state/progress";
 import { CodeBlock } from "../components/ui";
 import { LogForensics } from "../components/LogForensics";
-import type { Outcome } from "../types/content";
+import type { Outcome, PolicyLayer } from "../types/content";
 
 const outcomes: { id: Outcome; label: string }[] = [
   { id: "explicit-allow", label: "Explicit Allow" },
   { id: "implicit-deny", label: "Implicit Deny" },
   { id: "explicit-deny", label: "Explicit Deny" },
 ];
+
+// A Record keeps this list exhaustive: adding a PolicyLayer without a hint fails the type check.
+const layerHints: Record<PolicyLayer, string> = {
+  "Organizations SCP": "Organization ceiling on member accounts",
+  "Permissions Boundary": "Ceiling attached to the user or role",
+  "IAM Identity Policy": "Permissions attached to the caller",
+  "STS Session Policy": "Ceiling passed when the session was created",
+  "Resource-Based Policy": "Bucket, queue, or similar resource policy",
+  "Direct Role-Session ARN Grant": "Resource policy naming the exact session ARN",
+  "VPC Endpoint Policy": "Filter on traffic through the endpoint",
+  "KMS Key Policy": "Key authorization and IAM delegation",
+  "IAM Trust Policy": "Who may assume the target role",
+};
+const policyLayers = Object.keys(layerHints) as PolicyLayer[];
 
 type LabTab = "policy" | "traps" | "forensics";
 
@@ -26,6 +40,7 @@ export function LabPage() {
   const activeLab = policyLabs.find((lab) => lab.id === requested) ?? policyLabs[0];
   const [pickedOutcome, setPickedOutcome] = useState<Outcome | null>(null);
   const [pickedLine, setPickedLine] = useState<number | null>(null);
+  const [pickedLayer, setPickedLayer] = useState<PolicyLayer | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [verdict, setVerdict] = useState<boolean | null>(null);
 
@@ -36,6 +51,7 @@ export function LabPage() {
   useEffect(() => {
     setPickedOutcome(null);
     setPickedLine(null);
+    setPickedLayer(null);
     setRevealed(false);
     setVerdict(null);
   }, [activeLab.id]);
@@ -62,21 +78,16 @@ export function LabPage() {
 
   const correctLine = activeLab.policy.split("\n").findIndex((line) => line.includes(activeLab.correctLineIncludes ?? "___none___")) + 1;
 
-  function submitOutcome(outcome: Outcome) {
-    if (activeLab.mode !== "outcome" || !activeLab.correctOutcome) return;
-    const correct = outcome === activeLab.correctOutcome;
-    setPickedOutcome(outcome);
-    setVerdict(correct);
-    setRevealed(true);
-    recordLab(activeLab.id, correct);
-  }
+  const answerPicked = activeLab.mode === "outcome" ? pickedOutcome !== null : pickedLine !== null;
+  const layerCorrect = pickedLayer === activeLab.decisiveLayer;
+  const answerNoun = activeLab.mode === "outcome" ? "outcome" : "broken line";
 
-  function submitLine() {
-    if (!pickedLine) return;
-    const correct = pickedLine === correctLine;
+  function submitLab() {
+    if (revealed || !answerPicked || !pickedLayer) return;
+    const correct = activeLab.mode === "outcome" ? pickedOutcome === activeLab.correctOutcome : pickedLine === correctLine;
     setVerdict(correct);
     setRevealed(true);
-    recordLab(activeLab.id, correct);
+    recordLab(activeLab.id, correct, layerCorrect);
   }
 
   return (
@@ -114,6 +125,7 @@ export function LabPage() {
                   <p className="mt-1 text-xs text-slate-500">
                     {lab.policyType}
                     {row ? ` · ${row.lastCorrect ? "last answer correct" : "last answer missed"}` : ""}
+                    {row?.lastLayerCorrect === undefined ? "" : row.lastLayerCorrect ? " · layer correct" : " · layer missed"}
                   </p>
                 </button>
               );
@@ -149,34 +161,75 @@ export function LabPage() {
               onPickLine={activeLab.mode === "line" && !revealed ? setPickedLine : undefined}
             />
             {activeLab.mode === "outcome" ? (
-              <div className="grid gap-2 md:grid-cols-3">
-                {outcomes.map((outcome) => (
+              <fieldset>
+                <legend className="mb-2 text-sm font-medium">1. What is the final decision?</legend>
+                <div className="grid gap-2 md:grid-cols-3">
+                  {outcomes.map((outcome) => (
+                    <button
+                      key={outcome.id}
+                      type="button"
+                      disabled={revealed}
+                      aria-pressed={pickedOutcome === outcome.id}
+                      onClick={() => setPickedOutcome(outcome.id)}
+                      className={cx(
+                        "btn",
+                        pickedOutcome === outcome.id ? "bg-aws-orange text-ink-950" : "btn-ghost",
+                      )}
+                    >
+                      {outcome.label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            ) : (
+              <p className="text-sm font-medium">1. Click the broken line in the policy. Selected line: {pickedLine ?? "none"}.</p>
+            )}
+            <fieldset>
+              <legend className="text-sm font-medium">
+                2. {activeLab.layerPrompt ?? "Which policy layer determined or flipped that verdict?"}
+              </legend>
+              <p className="mb-2 mt-1 text-xs text-slate-500">Pick the most specific layer that applies.</p>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {policyLayers.map((layer) => (
                   <button
-                    key={outcome.id}
+                    key={layer}
                     type="button"
                     disabled={revealed}
-                    onClick={() => submitOutcome(outcome.id)}
+                    aria-pressed={pickedLayer === layer}
+                    onClick={() => setPickedLayer(layer)}
                     className={cx(
-                      "btn",
-                      pickedOutcome === outcome.id ? "bg-aws-orange text-ink-950" : "btn-ghost",
+                      "rounded-lg border px-3 py-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aws-orange/70",
+                      pickedLayer === layer ? "border-aws-orange bg-aws-orange/10" : "border-slate-200 dark:border-white/10",
                     )}
                   >
-                    {outcome.label}
+                    <span className="block font-medium">{layer}</span>
+                    <span className="block text-xs text-slate-500">{layerHints[layer]}</span>
                   </button>
                 ))}
               </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-3">
-                <p className="text-sm">Click the broken line, then submit. Selected line: {pickedLine ?? "none"}.</p>
-                <button type="button" className="btn-primary" disabled={!pickedLine || revealed} onClick={submitLine}>
-                  Check line
-                </button>
-              </div>
-            )}
+            </fieldset>
+            <button type="button" className="btn-primary" disabled={!answerPicked || !pickedLayer || revealed} onClick={submitLab}>
+              Check answer
+            </button>
             {revealed && (
-              <div className="panel p-4">
-                <p className={cx("font-semibold", verdict ? "text-emerald-600 dark:text-emerald-300" : "text-rose-600 dark:text-rose-300")}>
-                  {verdict ? "That matches the evaluation." : "Not this time."}
+              <div className="panel p-4" role="status">
+                <p
+                  className={cx(
+                    "font-semibold",
+                    verdict && layerCorrect
+                      ? "text-emerald-600 dark:text-emerald-300"
+                      : verdict || layerCorrect
+                        ? "text-amber-700 dark:text-amber-300"
+                        : "text-rose-600 dark:text-rose-300",
+                  )}
+                >
+                  {verdict && layerCorrect
+                    ? `Both correct: the ${answerNoun} and the decisive layer.`
+                    : verdict
+                      ? `Your ${answerNoun} is correct, but the decisive layer is not.`
+                      : layerCorrect
+                        ? `You found the decisive layer, but the ${answerNoun} is not correct.`
+                        : `Neither the ${answerNoun} nor the decisive layer is correct.`}
                 </p>
                 {activeLab.mode === "outcome" && activeLab.correctOutcome && (
                   <p className="mt-1 text-sm">
@@ -184,6 +237,9 @@ export function LabPage() {
                   </p>
                 )}
                 {activeLab.mode === "line" && <p className="mt-1 text-sm">The broken line is {correctLine}.</p>}
+                <p className="mt-1 text-sm">
+                  Decisive layer: {activeLab.decisiveLayer}.{!layerCorrect && ` You picked ${pickedLayer}.`} {activeLab.layerRationale}
+                </p>
                 <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6">
                   {activeLab.steps.map((step) => (
                     <li key={step}>{step}</li>

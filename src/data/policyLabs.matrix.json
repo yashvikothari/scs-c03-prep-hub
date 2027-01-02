@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "1.0.0",
+  "labs": [
+    { "id": "POL-01", "mode": "outcome", "expectedAnswer": "explicit-deny", "decisiveLayer": "Organizations SCP", "categories": [ "explicit-deny" ] },
+    { "id": "POL-02", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "Permissions Boundary", "categories": [ "permissions-boundary" ] },
+    { "id": "POL-03", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "KMS Key Policy", "categories": [ "kms-root-delegation" ] },
+    { "id": "POL-04", "mode": "outcome", "expectedAnswer": "explicit-deny", "decisiveLayer": "Resource-Based Policy", "categories": [ "explicit-deny", "condition-operator" ] },
+    { "id": "POL-05", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "VPC Endpoint Policy", "categories": [ "vpc-endpoint-policy" ] },
+    { "id": "POL-06", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "STS Session Policy", "categories": [ "sts-session-policy" ] },
+    { "id": "POL-07", "mode": "outcome", "expectedAnswer": "explicit-allow", "decisiveLayer": "IAM Identity Policy", "categories": [ "same-account-allow" ] },
+    { "id": "POL-08", "mode": "line", "expectedAnswer": "StringEquals", "decisiveLayer": "Resource-Based Policy", "categories": [ "condition-operator" ] },
+    { "id": "POL-09", "mode": "outcome", "expectedAnswer": "explicit-allow", "decisiveLayer": "Resource-Based Policy", "categories": [ "cross-account" ] },
+    { "id": "POL-10", "mode": "outcome", "expectedAnswer": "explicit-deny", "decisiveLayer": "Organizations SCP", "categories": [ "explicit-deny" ] },
+    { "id": "POL-11", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "Permissions Boundary", "categories": [ "permissions-boundary" ] },
+    { "id": "POL-12", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "KMS Key Policy", "categories": [ "kms-root-delegation" ] },
+    { "id": "POL-13", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "STS Session Policy", "categories": [ "sts-session-policy" ] },
+    { "id": "POL-14", "mode": "outcome", "expectedAnswer": "explicit-deny", "decisiveLayer": "VPC Endpoint Policy", "categories": [ "explicit-deny", "vpc-endpoint-policy" ] },
+    { "id": "POL-15", "mode": "outcome", "expectedAnswer": "explicit-deny", "decisiveLayer": "Resource-Based Policy", "categories": [ "explicit-deny", "not-principal" ] },
+    { "id": "POL-16", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "KMS Key Policy", "categories": [ "kms-via-service" ] },
+    { "id": "POL-17", "mode": "outcome", "expectedAnswer": "explicit-deny", "decisiveLayer": "Resource-Based Policy", "categories": [ "explicit-deny", "condition-operator" ] },
+    { "id": "POL-18", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "IAM Trust Policy", "categories": [ "cross-account", "external-id" ] },
+    { "id": "POL-19", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "Resource-Based Policy", "categories": [ "confused-deputy" ] },
+    { "id": "POL-20", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "IAM Identity Policy", "categories": [ "abac" ] },
+    { "id": "POL-21", "mode": "outcome", "expectedAnswer": "explicit-allow", "decisiveLayer": "Direct Role-Session ARN Grant", "categories": [ "role-session-arn" ] },
+    { "id": "POL-22", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "Permissions Boundary", "categories": [ "permissions-boundary", "role-arn-grant" ] }
+  ]
+}

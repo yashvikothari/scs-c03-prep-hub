@@ -32,6 +32,8 @@ export interface LabRecord {
   attempts: number;
   correct: number;
   lastCorrect: boolean;
+  /** Policy labs only. Absent on records saved before layer attribution existed. */
+  lastLayerCorrect?: boolean;
 }
 
 export interface Persisted {

@@ -31,6 +31,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "explicit-deny",
+    decisiveLayer: "Organizations SCP",
+    layerRationale:
+      "The SCP contains the only matching Deny. AdministratorAccess allows the call, so without this SCP the request would succeed.",
     steps: [
       "The SCP statement matches the action and the resource, and Effect is Deny. That is an explicit deny.",
       "AdministratorAccess is an identity allow. An explicit deny in an SCP overrides an identity allow in a member account.",
@@ -67,6 +70,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "implicit-deny",
+    decisiveLayer: "Permissions Boundary",
+    layerRationale:
+      "The identity policy already allows iam:CreateUser. The boundary has no matching allow, so the intersection is what removes the permission.",
     steps: [
       "A permissions boundary does not grant. It sets the maximum for identity-based policies.",
       "The identity policy allows iam:CreateUser. The boundary has no allow for that action.",
@@ -102,6 +108,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "implicit-deny",
+    decisiveLayer: "KMS Key Policy",
+    layerRationale:
+      "The key policy neither names app-decrypt nor delegates to arn:aws:iam::111122223333:root, so the role's identity allow has no effect on this key.",
     steps: [
       "KMS starts at the key policy. This policy allows only SecurityAudit to call DescribeKey.",
       "There is no statement that enables IAM policies in the account, and no statement for app-decrypt.",
@@ -143,6 +152,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "explicit-deny",
+    decisiveLayer: "Resource-Based Policy",
+    layerRationale:
+      "The bucket policy holds the matching Deny. The identity policy allows the read, so the same request over HTTPS would succeed.",
     steps: [
       "The statement matches principal, action, and resource.",
       "The Bool condition aws:SecureTransport = false matches this HTTP request.",
@@ -181,6 +193,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "implicit-deny",
+    decisiveLayer: "VPC Endpoint Policy",
+    layerRationale:
+      "The identity policy allows PutObject. The endpoint policy is the only layer on this path without a matching allow.",
     steps: [
       "A gateway endpoint policy is an additional filter. It does not grant IAM permissions, and IAM cannot outrank it.",
       "The only allow is GetObject and ListBucket. PutObject is not allowed.",
@@ -215,6 +230,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "implicit-deny",
+    decisiveLayer: "STS Session Policy",
+    layerRationale:
+      "The role allows TerminateInstances. The session policy lists only ec2:Describe*, so this session loses the action.",
     steps: [
       "A session policy is an intersection with the role's identity permissions. It never adds access.",
       "AdministratorAccess would allow TerminateInstances. The session policy allows only ec2:Describe*.",
@@ -248,6 +266,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "explicit-allow",
+    decisiveLayer: "IAM Identity Policy",
+    layerRationale:
+      "The identity policy supplies the allow. FullAWSAccess in the SCP only leaves room for it, and the bucket policy does not deny it.",
     steps: [
       "No explicit deny matches in an SCP, identity policy, bucket policy, boundary, or session policy.",
       "The SCP allows the action because FullAWSAccess is attached and nothing in it denies S3.",
@@ -291,6 +312,10 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "line",
     correctLineIncludes: "StringEquals",
+    decisiveLayer: "Resource-Based Policy",
+    layerPrompt: "Which policy layer contains the fault that flips the intended deny into an allow?",
+    layerRationale:
+      "The broken condition is in the bucket policy. Its Deny was meant to stop the call; because it never applies, the existing identity allow goes through.",
     steps: [
       "aws:SecureTransport is a boolean condition key. The operator that tests it is Bool, not StringEquals.",
       "StringEquals looks for a string value. It does not match the boolean false on this request, so the Deny statement never applies.",
@@ -341,6 +366,10 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "explicit-allow",
+    decisiveLayer: "Resource-Based Policy",
+    layerPrompt: "Both sides must allow. Which layer supplies the extra grant that a same-account request would not have needed?",
+    layerRationale:
+      "Both sides are required. The identity allow covers only the caller's account. The bucket policy in 777788889999 is the additional grant that lets another account in; a same-account read would not have needed it.",
     steps: [
       "This is cross-account access because the role and bucket belong to different accounts. AWS therefore evaluates the trusted caller account and the trusting resource account separately.",
       "In account 111122223333, the identity statement matches s3:GetObject and the exact published object prefix. The caller-side evaluation returns Allow.",
@@ -381,6 +410,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "explicit-deny",
+    decisiveLayer: "Organizations SCP",
+    layerRationale:
+      "The Region condition in the SCP matches eu-central-1 and produces the only Deny. AdministratorAccess would otherwise allow the launch.",
     steps: [
       "The SCP applies because account 222233334444 is a member account under the OU to which the SCP is attached.",
       "The action is ec2:RunInstances, so it matches the SCP action. Resource * covers every resource considered during the launch authorization.",
@@ -420,6 +452,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "implicit-deny",
+    decisiveLayer: "Permissions Boundary",
+    layerRationale:
+      "The identity policy allows UpdateFunctionCode. The boundary omits it, so the action falls outside the role's effective permissions.",
     steps: [
       "The role's identity policy supplies an allow for lambda:UpdateFunctionCode on the requested function.",
       "A permissions boundary does not grant permissions. It sets the maximum permissions that an identity-based policy can make effective.",
@@ -461,6 +496,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "implicit-deny",
+    decisiveLayer: "KMS Key Policy",
+    layerRationale:
+      "The key policy has no allow for KeyAdmin and no arn:aws:iam::333344445555:root statement, so the identity-based kms:* allow is ineffective.",
     steps: [
       "KMS evaluates authorization for this key using its key policy, along with any enabled IAM permissions and grants.",
       "The only key-policy principal is InvoiceCrypto, and that statement covers cryptographic actions rather than ScheduleKeyDeletion.",
@@ -496,6 +534,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "implicit-deny",
+    decisiveLayer: "STS Session Policy",
+    layerRationale:
+      "The role allows DeleteTable. The session policy's Allow with NotAction skips that one action, so the session ceiling removes it.",
     steps: [
       "The role's identity policy allows dynamodb:DeleteTable on orders-prod, and no explicit deny matches the request.",
       "An inline session policy is a ceiling. Effective session permissions are the intersection of the role permissions and the session policy; the session policy does not grant access by itself.",
@@ -544,6 +585,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "explicit-deny",
+    decisiveLayer: "VPC Endpoint Policy",
+    layerRationale:
+      "The endpoint policy holds the matching Deny. The identity policy and the external bucket policy both allow the read.",
     steps: [
       "The endpoint policy participates because the route sends this S3 request through the gateway endpoint.",
       "The broad Allow statement matches, but policy evaluation must still inspect every applicable statement for an explicit deny.",
@@ -594,6 +638,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "explicit-deny",
+    decisiveLayer: "Resource-Based Policy",
+    layerRationale:
+      "The Deny is the NotPrincipal statement in the bucket policy. The boundary allows the read; its presence only triggers the NotPrincipal behavior, so it is not the layer that denies.",
     steps: [
       "The ordinary identity-policy, boundary, and bucket-policy allows all cover s3:GetObject on the requested report.",
       "The bucket also contains an Effect Deny statement with NotPrincipal. AWS warns not to use this pattern for IAM users or roles that have permissions boundaries.",
@@ -637,6 +684,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "implicit-deny",
+    decisiveLayer: "KMS Key Policy",
+    layerRationale:
+      "The key policy's only Allow requires kms:ViaService, which a direct call does not carry. With no other key-policy allow or grant, the identity allow cannot authorize the key.",
     steps: [
       "The identity policy allows kms:Decrypt, but KMS must also find effective authorization for this key in its complete key policy or a grant.",
       "The key-policy principal and action match ObjectReader and kms:Decrypt, so evaluation proceeds to the condition.",
@@ -693,6 +743,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "explicit-deny",
+    decisiveLayer: "Resource-Based Policy",
+    layerRationale:
+      "The bucket policy's encryption statement is the matching Deny. The identity policy allows PutObject.",
     steps: [
       "The transport statement matches the principal, action, and object resource, but its Bool condition tests for aws:SecureTransport false.",
       "This request has aws:SecureTransport true, so DenyInsecureTransport does not apply. HTTPS satisfies that control independently of object encryption.",
@@ -735,6 +788,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "implicit-deny",
+    decisiveLayer: "IAM Trust Policy",
+    layerRationale:
+      "The caller's identity policy allows sts:AssumeRole. The target role's trust policy is the layer whose ExternalId condition fails.",
     steps: [
       "This cross-account role assumption needs permission from the caller's identity policy and an applicable Allow in the target role's trust policy.",
       "The caller-side identity policy allows sts:AssumeRole on CustomerAudit, so the trusted-account side passes.",
@@ -781,6 +837,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "implicit-deny",
+    decisiveLayer: "Resource-Based Policy",
+    layerRationale:
+      "The SNS service principal depends on the queue policy for access, and that policy's only Allow fails on aws:SourceArn.",
     steps: [
       "The request comes from the SNS service principal and targets the listed queue with sqs:SendMessage, so those parts of the statement match.",
       "For this service-to-service request, aws:SourceAccount is 444455556666. It matches the StringEquals condition.",
@@ -821,6 +880,9 @@ export const policyLabs: PolicyLab[] = [
     },
     mode: "outcome",
     correctOutcome: "implicit-deny",
+    decisiveLayer: "IAM Identity Policy",
+    layerRationale:
+      "The only candidate allow is in the identity policy, and its tag condition is false. No other layer limits the request.",
     steps: [
       "The statement's action and instance ARN pattern match the StartInstances request.",
       "During evaluation, the policy variable \${aws:PrincipalTag/Project} resolves to the caller's case-sensitive tag value, Atlas.",
@@ -828,6 +890,120 @@ export const policyLabs: PolicyLab[] = [
       "Because the condition is false, the Allow statement does not apply to this instance.",
       "No other statement allows StartInstances and no statement explicitly denies it. The final result is an implicit deny.",
       "A permissions boundary, SCP, or session policy could further limit a matching ABAC allow, but none of those ceilings can create an allow when these tags differ.",
+    ],
+  },
+  {
+    id: "POL-21",
+    title: "Bucket policy names the calling session",
+    policyType: "S3 bucket policy + permissions boundary",
+    domainId: "iam",
+    brief:
+      "A CaseWorker session reads evidence from a bucket in the same account. The JSON contains the bucket policy and the role's permissions boundary. Compare the bucket policy's Principal with the request principal.",
+    policy: `{
+  "bucketPolicy": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "AllowIncidentSession",
+        "Effect": "Allow",
+        "Principal": {
+          "AWS": "arn:aws:sts::111122223333:assumed-role/CaseWorker/ir-2041"
+        },
+        "Action": "s3:GetObject",
+        "Resource": "arn:aws:s3:::case-files-111122223333/evidence/*"
+      }
+    ]
+  },
+  "permissionsBoundary": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "LogsOnly",
+        "Effect": "Allow",
+        "Action": [
+          "logs:GetLogEvents",
+          "logs:FilterLogEvents"
+        ],
+        "Resource": "*"
+      }
+    ]
+  }
+}`,
+    request: {
+      principal: "arn:aws:sts::111122223333:assumed-role/CaseWorker/ir-2041",
+      action: "s3:GetObject",
+      resource: "arn:aws:s3:::case-files-111122223333/evidence/disk-01.img",
+      context: "Same account. The role's identity policy has no S3 permissions. The displayed boundary is attached to the role. No session policy was passed. The SCP is FullAWSAccess, and no policy contains an explicit deny.",
+    },
+    mode: "outcome",
+    correctOutcome: "explicit-allow",
+    decisiveLayer: "Direct Role-Session ARN Grant",
+    layerRationale:
+      "The bucket policy names the calling session's ARN. In the same account, that grant goes straight to the session and is not limited by an implicit deny in the identity policy or the boundary.",
+    steps: [
+      "No applicable policy contains an explicit deny, and the FullAWSAccess SCP leaves s3:GetObject available.",
+      "The bucket policy's Principal is the assumed-role session ARN, which is exactly the principal making this request.",
+      "Within one account, a resource-based policy that names a role session ARN grants permissions directly to that session.",
+      "The identity policy and the boundary both omit s3:GetObject. Those are implicit denies, and they do not limit a grant made directly to the session.",
+      "The final decision is an explicit allow. An explicit deny in the boundary, or in any other applicable policy, would still have blocked the request.",
+      "The grant applies only to the session named ir-2041. A CaseWorker session with another name would not match this Principal.",
+    ],
+  },
+  {
+    id: "POL-22",
+    title: "Bucket policy names the role instead of the session",
+    policyType: "S3 bucket policy + permissions boundary",
+    domainId: "iam",
+    brief:
+      "A CaseWorker session reads evidence from a bucket in the same account. The JSON contains the bucket policy and the role's permissions boundary. This bucket policy uses the IAM role ARN as its Principal.",
+    policy: `{
+  "bucketPolicy": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "AllowCaseWorkerRole",
+        "Effect": "Allow",
+        "Principal": {
+          "AWS": "arn:aws:iam::111122223333:role/CaseWorker"
+        },
+        "Action": "s3:GetObject",
+        "Resource": "arn:aws:s3:::case-files-111122223333/evidence/*"
+      }
+    ]
+  },
+  "permissionsBoundary": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "LogsOnly",
+        "Effect": "Allow",
+        "Action": [
+          "logs:GetLogEvents",
+          "logs:FilterLogEvents"
+        ],
+        "Resource": "*"
+      }
+    ]
+  }
+}`,
+    request: {
+      principal: "arn:aws:sts::111122223333:assumed-role/CaseWorker/ir-2041",
+      action: "s3:GetObject",
+      resource: "arn:aws:s3:::case-files-111122223333/evidence/disk-01.img",
+      context: "Same account. The role's identity policy also allows s3:GetObject on this prefix. The displayed boundary is attached to the role. No session policy was passed. The SCP is FullAWSAccess, and no policy contains an explicit deny.",
+    },
+    mode: "outcome",
+    correctOutcome: "implicit-deny",
+    decisiveLayer: "Permissions Boundary",
+    layerRationale:
+      "The bucket policy names the role ARN, not the session ARN. A role ARN grant is still limited by an implicit deny in the boundary, and the boundary omits s3:GetObject.",
+    steps: [
+      "No applicable policy contains an explicit deny, so evaluation continues to the allows and ceilings.",
+      "The bucket policy matches because the session was created from the CaseWorker role, and the identity policy also allows the read.",
+      "The bucket policy names the role ARN rather than the session ARN. Within one account, a grant to a role ARN is still limited by an implicit deny in a permissions boundary or session policy.",
+      "The boundary allows only two CloudWatch Logs actions. It has no allow for s3:GetObject.",
+      "The boundary omits the action rather than denying it, so the final decision is an implicit deny.",
+      "Adding s3:GetObject to the boundary would fix this while keeping the role-level grant. Naming one session ARN would also work, but it ties access to a single session name.",
     ],
   },
 ];

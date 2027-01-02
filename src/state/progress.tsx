@@ -51,7 +51,11 @@ function readMcqRecord(value: unknown): McqRecord | null {
 }
 
 function readLabRecord(value: unknown): LabRecord | null {
-  return readMcqRecord(value);
+  const record: LabRecord | null = readMcqRecord(value);
+  if (record && isRecord(value) && typeof value.lastLayerCorrect === "boolean") {
+    record.lastLayerCorrect = value.lastLayerCorrect;
+  }
+  return record;
 }
 
 function readSimRecord(value: unknown): SimRecord | null {
@@ -192,7 +196,7 @@ interface ProgressApi {
   recordMcqBatch: (results: { id: string; correct: boolean }[]) => void;
   recordSim: (id: string, score: number, grades: Grade[], meter: number) => void;
   recordExam: (entry: Omit<ExamRecord, "id" | "at">) => void;
-  recordLab: (id: string, correct: boolean) => void;
+  recordLab: (id: string, correct: boolean, layerCorrect: boolean) => void;
   recordForensics: (id: string, correct: boolean) => void;
   recordTrap: (id: string, optionId: string) => void;
   clearTrap: (id: string) => void;
@@ -225,7 +229,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
     setStore((current) => withWeak(mutator(current)));
   }
 
-  function recordAttempt(kind: "labs" | "forensics", id: string, correct: boolean) {
+  function recordAttempt(kind: "labs" | "forensics", id: string, correct: boolean, layerCorrect?: boolean) {
     update((current) => {
       const collection = current[kind];
       const prev = collection[id] ?? { attempts: 0, correct: 0, lastCorrect: false };
@@ -237,6 +241,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
             attempts: prev.attempts + 1,
             correct: prev.correct + (correct ? 1 : 0),
             lastCorrect: correct,
+            ...(layerCorrect === undefined ? {} : { lastLayerCorrect: layerCorrect }),
           },
         },
       };
@@ -307,7 +312,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
           ...current.exams,
         ].slice(0, 12),
       })),
-    recordLab: (id, correct) => recordAttempt("labs", id, correct),
+    recordLab: (id, correct, layerCorrect) => recordAttempt("labs", id, correct, layerCorrect),
     recordForensics: (id, correct) => recordAttempt("forensics", id, correct),
     recordTrap: (id, optionId) => update((current) => ({ ...current, traps: { ...current.traps, [id]: optionId } })),
     clearTrap: (id) =>
