@@ -874,4 +874,189 @@ export const examTraps: ExamTrap[] = [
       },
     ],
   },
+  {
+    id: "TRAP-16",
+    title: "CloudFront OAC with SSE-KMS vs OAC with SSE-S3",
+    columns: [
+      {
+        name: "OAC + SSE-KMS",
+        points: [
+          "Two resource policies must allow CloudFront: the bucket policy for the S3 action and the KMS key policy for the key operation.",
+          "The key policy needs cloudfront.amazonaws.com as a service principal with kms:Decrypt for reads, conditioned on the distribution's AWS:SourceArn. Uploads also need kms:GenerateDataKey*.",
+          "An account-root statement in the key policy does not cover CloudFront, because it delegates to IAM principals in that account and not to AWS service principals.",
+          "Use a customer managed key. The AWS managed key aws/s3 has a policy you cannot edit, so you cannot add the CloudFront statement.",
+          "With S3 Bucket Keys, the encryption context is the bucket ARN instead of the object ARN. A key-policy condition written for object ARNs stops matching.",
+        ],
+      },
+      {
+        name: "OAC + SSE-S3",
+        points: [
+          "Only the bucket policy must allow CloudFront. Amazon S3 manages the keys, and there is no key policy to edit.",
+          "The bucket policy still needs the cloudfront.amazonaws.com principal and the AWS:SourceArn condition. Simpler encryption does not remove the confused-deputy risk.",
+          "In a cross-account design, SourceArn carries the account that owns the distribution, and the bucket policy lives in the account that owns the bucket.",
+          "You do not get a customer-controlled key policy, per-key disablement, or KMS CloudTrail events for each key use.",
+          "A bucket can hold both kinds of object. Changing default encryption affects new objects only, so older SSE-S3 objects can load while newer SSE-KMS objects return 403.",
+        ],
+      },
+    ],
+    rule: "With SSE-S3, fix the bucket policy. With SSE-KMS, fix the bucket policy and the key policy, and scope both to the distribution's ARN. If some objects load and others return 403 through the same distribution, compare their encryption before you touch OAC.",
+    scenario:
+      "A distribution in account 111122223333 reads a bucket in 222233334444 through OAC. After the bucket default changed from SSE-S3 to SSE-KMS with a customer managed key, old objects load but new objects return 403. What is the fix?",
+    options: [
+      {
+        id: "a",
+        text: "Add a second Allow to the bucket policy for cloudfront.amazonaws.com with kms:Decrypt on the key ARN.",
+        correct: false,
+        why: "A bucket policy controls S3 resources. It cannot authorize use of a KMS key.",
+      },
+      {
+        id: "b",
+        text: "In the key policy, allow cloudfront.amazonaws.com to call kms:Decrypt when AWS:SourceArn equals the distribution ARN in 111122223333.",
+        correct: true,
+        why: "Old objects prove that OAC and the bucket policy work. Only the KMS authorization is missing, and SourceArn keeps it to one distribution.",
+      },
+      {
+        id: "c",
+        text: "Add arn:aws:iam::111122223333:root to the key policy so the distribution's account can use the key.",
+        correct: false,
+        why: "That delegates to IAM principals in the account. CloudFront calls as a service principal, so the read still fails and the key is now exposed more widely.",
+      },
+      {
+        id: "d",
+        text: "Condition the key policy on AWS:SourceArn equal to the bucket ARN, because S3 is the service that holds the object.",
+        correct: false,
+        why: "The source resource is the CloudFront distribution. A bucket ARN never matches, so the Allow does not apply.",
+      },
+    ],
+  },
+  {
+    id: "TRAP-17",
+    title: "KMS Grants vs KMS Key Policies vs IAM Policies",
+    columns: [
+      {
+        name: "KMS grants",
+        points: [
+          "Each grant gives one grantee a list of operations on exactly one KMS key. It can allow access but never deny it.",
+          "Constraints use the encryption context or a source ARN. EncryptionContextEquals needs an exact match, while EncryptionContextSubset permits extra pairs.",
+          "New grants are eventually consistent. Pass the grant token from CreateGrant when the permission must work immediately.",
+          "RetireGrant is authorized by the grant: the retiring principal, the grantee if RetireGrant is a listed operation, or the account where the grant was created. RevokeGrant is authorized by key and IAM policies.",
+          "A grant on a multi-Region primary key does not cover its replicas. Create one grant for each related key.",
+        ],
+      },
+      {
+        name: "KMS key policies",
+        points: [
+          "Every KMS key has one. Unlike most resource policies, no principal has access by default, not even the owning account, unless a statement says so.",
+          "The account-root statement does not grant use to every user. It lets that account's IAM policies grant use.",
+          "Cross-account use needs the external account or principal here, plus an IAM allow in the external account.",
+          "This is where an AWS service principal such as cloudfront.amazonaws.com is allowed, with a SourceArn condition.",
+          "Key policies are not synchronized between multi-Region keys, and changing the primary Region does not copy or swap them.",
+        ],
+      },
+      {
+        name: "IAM policies",
+        points: [
+          "They work on a KMS key only when its key policy enables IAM policies for the account.",
+          "One statement can cover many keys by ARN pattern or by aws:ResourceTag, which neither a key policy nor a grant can do.",
+          "An allow for a key in another account has no effect until that key's policy also allows the account or the principal.",
+          "They can hold an explicit deny, which overrides an allow from a key policy or a grant.",
+          "kms:RetireGrant in an IAM policy has limited use. It does not by itself let a principal retire a grant.",
+        ],
+      },
+    ],
+    rule: "Start at the key policy, because it decides whether IAM policies count at all. Use IAM policies for everyday access across many keys, and grants for temporary or per-resource delegation with constraints. An explicit deny beats all three kinds of allow.",
+    scenario:
+      "A batch role needs kms:Decrypt on one key for a few hours, and only for requests whose encryption context includes TenantId=T-204. Requests may carry other context pairs. The key policy must not change. What do you create?",
+    options: [
+      {
+        id: "a",
+        text: "A grant for Decrypt with EncryptionContextEquals TenantId=T-204 and a retiring principal.",
+        correct: false,
+        why: "Equals rejects any request that carries an additional pair, so valid jobs would fail.",
+      },
+      {
+        id: "b",
+        text: "An IAM policy on the role with kms:Decrypt on *, removed when the batch ends.",
+        correct: false,
+        why: "It covers every key that delegates to IAM and ignores the tenant restriction.",
+      },
+      {
+        id: "c",
+        text: "A grant for Decrypt with EncryptionContextSubset TenantId=T-204 and a retiring principal.",
+        correct: true,
+        why: "Subset requires the tenant pair and allows others. The retiring principal can end the access without a key-policy edit.",
+      },
+      {
+        id: "d",
+        text: "A grant that denies Decrypt for every tenant except T-204.",
+        correct: false,
+        why: "Grants cannot deny. They only add permissions, limited by their constraints.",
+      },
+    ],
+  },
+  {
+    id: "TRAP-18",
+    title: "Network Firewall vs Gateway Load Balancer vs Security Groups and NACLs",
+    columns: [
+      {
+        name: "AWS Network Firewall",
+        points: [
+          "A managed firewall with two engines. The stateless engine runs first and can pass, drop, or forward a packet to the stateful engine.",
+          "The stateful engine runs Suricata-compatible rules in the context of a flow. Traffic that the stateless engine passes never reaches it.",
+          "Asymmetric routing is not supported. Both directions of a flow must reach the same firewall endpoint.",
+          "A one-way stateless pass rule can break symmetry even when the routes are correct. Write stateless rules in pairs that forward both directions.",
+          "Choose it when you want AWS-managed inspection and do not need a specific vendor's appliance.",
+        ],
+      },
+      {
+        name: "Gateway Load Balancer",
+        points: [
+          "It has no inspection rules. It sends all IP packets to your virtual appliances, and those appliances make the security decision.",
+          "Traffic reaches the appliances encapsulated in GENEVE on UDP port 6081, so the appliance security groups must allow that port.",
+          "Flow stickiness keeps a flow on one appliance. The default is 5-tuple, with 3-tuple and 2-tuple as options.",
+          "With transit gateway appliance mode, keep 5-tuple. The 3-tuple and 2-tuple options are not supported in that design.",
+          "By default, existing flows stay on a failed target and are dropped. Only new flows go to healthy appliances unless you choose rebalance.",
+        ],
+      },
+      {
+        name: "Security groups and NACLs",
+        points: [
+          "Neither needs route changes, because both filter where the traffic already flows. Neither reads payloads, domain names, or signatures.",
+          "Security groups are stateful, allow-only, and attached to network interfaces. Replies to allowed traffic are permitted automatically.",
+          "NACLs are stateless, ordered, and attached to subnets. They can deny, and replies need their own rule, often for ephemeral ports.",
+          "A NACL is the simple way to block a known CIDR for a whole subnet. A security group cannot express a deny.",
+          "They complement an inspection path. They do not repair asymmetric routes through a stateful firewall.",
+        ],
+      },
+    ],
+    rule: "Pick by who inspects: AWS rules mean Network Firewall, a vendor appliance means Gateway Load Balancer, and plain address and port filtering means security groups and NACLs. For either inspection service, prove that both directions of a flow reach the same stateful device before you debug the rules.",
+    scenario:
+      "A company must keep its licensed third-party intrusion prevention appliances, scale them across Availability Zones, and inspect traffic between VPCs attached to a transit gateway. Flows must stay on one appliance in both directions. What should it deploy?",
+    options: [
+      {
+        id: "a",
+        text: "AWS Network Firewall, with the vendor's appliance image imported as a stateful rule group.",
+        correct: false,
+        why: "Network Firewall runs its own engines. It accepts rules, not third-party appliance images.",
+      },
+      {
+        id: "b",
+        text: "Gateway Load Balancer in front of the appliances with 2-tuple stickiness, and appliance mode on the inspection VPC attachment.",
+        correct: false,
+        why: "The service and the attachment setting are right, but 2-tuple stickiness is not supported with transit gateway appliance mode.",
+      },
+      {
+        id: "c",
+        text: "Gateway Load Balancer in front of the appliances with 5-tuple stickiness, and appliance mode on the inspection VPC attachment.",
+        correct: true,
+        why: "Appliance mode keeps a flow in one Availability Zone of the inspection VPC, and 5-tuple stickiness keeps it on one appliance.",
+      },
+      {
+        id: "d",
+        text: "Security groups that reference the appliance ENIs, because their connection tracking is shared with the appliances.",
+        correct: false,
+        why: "Security group tracking applies to the interface's own traffic. It does not steer flows or share state with an appliance.",
+      },
+    ],
+  },
 ];

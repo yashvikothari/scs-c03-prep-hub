@@ -22,6 +22,10 @@
     { "id": "POL-19", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "Resource-Based Policy", "categories": [ "confused-deputy" ] },
     { "id": "POL-20", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "IAM Identity Policy", "categories": [ "abac" ] },
     { "id": "POL-21", "mode": "outcome", "expectedAnswer": "explicit-allow", "decisiveLayer": "Direct Role-Session ARN Grant", "categories": [ "role-session-arn" ] },
-    { "id": "POL-22", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "Permissions Boundary", "categories": [ "permissions-boundary", "role-arn-grant" ] }
+    { "id": "POL-22", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "Permissions Boundary", "categories": [ "permissions-boundary", "role-arn-grant" ] },
+    { "id": "POL-23", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "KMS Key Policy", "categories": [ "cross-account", "cloudfront-oac", "kms-service-principal" ] },
+    { "id": "POL-24", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "KMS Key Policy", "categories": [ "kms-grant", "encryption-context" ] },
+    { "id": "POL-25", "mode": "outcome", "expectedAnswer": "explicit-deny", "decisiveLayer": "Organizations SCP", "categories": [ "explicit-deny", "abac", "session-tags", "identity-center" ] },
+    { "id": "POL-26", "mode": "outcome", "expectedAnswer": "implicit-deny", "decisiveLayer": "KMS Key Policy", "categories": [ "cross-account", "kms-root-delegation" ] }
   ]
 }

@@ -1006,4 +1006,231 @@ export const policyLabs: PolicyLab[] = [
       "Adding s3:GetObject to the boundary would fix this while keeping the role-level grant. Naming one session ARN would also work, but it ties access to a single session name.",
     ],
   },
+  {
+    id: "POL-23",
+    title: "OAC clears the bucket policy but not the KMS key",
+    policyType: "S3 bucket policy + KMS key policy",
+    domainId: "data-protection",
+    brief:
+      "A CloudFront distribution in account 111122223333 uses origin access control to read a private bucket in account 222233334444. Objects use SSE-KMS with a customer managed key in the bucket account. The JSON contains the complete bucket policy and the complete key policy.",
+    policy: `{
+  "bucketPolicy": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "AllowDistributionRead",
+        "Effect": "Allow",
+        "Principal": {
+          "Service": "cloudfront.amazonaws.com"
+        },
+        "Action": "s3:GetObject",
+        "Resource": "arn:aws:s3:::media-origin-222233334444/*",
+        "Condition": {
+          "StringEquals": {
+            "AWS:SourceArn": "arn:aws:cloudfront::111122223333:distribution/E1EXAMPLE23OAC"
+          }
+        }
+      }
+    ]
+  },
+  "keyPolicy": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "EnableIamPoliciesInKeyAccount",
+        "Effect": "Allow",
+        "Principal": {
+          "AWS": "arn:aws:iam::222233334444:root"
+        },
+        "Action": "kms:*",
+        "Resource": "*"
+      }
+    ]
+  }
+}`,
+    request: {
+      principal: "cloudfront.amazonaws.com",
+      action: "s3:GetObject",
+      resource: "arn:aws:s3:::media-origin-222233334444/video/intro.mp4",
+      context: "CloudFront signs the origin request with OAC. AWS:SourceArn is arn:aws:cloudfront::111122223333:distribution/E1EXAMPLE23OAC. The object is encrypted with SSE-KMS under the displayed key, so the read also needs kms:Decrypt. There is no KMS grant and no explicit deny.",
+    },
+    mode: "outcome",
+    correctOutcome: "implicit-deny",
+    decisiveLayer: "KMS Key Policy",
+    layerRationale:
+      "The bucket policy already allows this exact distribution. The key policy has no statement for cloudfront.amazonaws.com, and its account-root statement cannot delegate to a service principal, so the required kms:Decrypt is not authorized.",
+    steps: [
+      "The bucket policy matches the CloudFront service principal, s3:GetObject, the object ARN, and the distribution's SourceArn. The S3 side of the request passes, even though the distribution is in another account.",
+      "Reading an SSE-KMS object also needs kms:Decrypt on the key that protects it. A bucket policy cannot grant that permission.",
+      "The key policy's only principal is arn:aws:iam::222233334444:root. That statement lets the key account use IAM policies to delegate access to its IAM principals. CloudFront calls as an AWS service principal and has no IAM policy in that account.",
+      "No key-policy statement or grant authorizes CloudFront, and no statement denies it. The decryption fails as an implicit deny, and the object read fails with it.",
+      "The fix is a key-policy Allow for cloudfront.amazonaws.com with kms:Decrypt, conditioned on AWS:SourceArn equal to this distribution's ARN. Add kms:GenerateDataKey* only if the distribution also uploads objects.",
+      "The account ID in SourceArn is the distribution owner, 111122223333, not the bucket or key owner. The same read of an SSE-S3 object would have succeeded with the bucket policy alone.",
+    ],
+  },
+  {
+    id: "POL-24",
+    title: "Grant constraint rejects one extra context pair",
+    policyType: "KMS key policy + KMS grant",
+    domainId: "data-protection",
+    brief:
+      "ClaimsWorker decrypts claim files through a KMS grant. The JSON contains the complete key policy and the only grant on the key. Compare the grant constraint with the encryption context that the worker sends.",
+    policy: `{
+  "keyPolicy": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "KeyAdministration",
+        "Effect": "Allow",
+        "Principal": {
+          "AWS": "arn:aws:iam::111122223333:role/KeyAdmin"
+        },
+        "Action": [
+          "kms:DescribeKey",
+          "kms:PutKeyPolicy",
+          "kms:CreateGrant",
+          "kms:ListGrants",
+          "kms:RevokeGrant"
+        ],
+        "Resource": "*"
+      }
+    ]
+  },
+  "grant": {
+    "Name": "claims-batch-decrypt",
+    "GranteePrincipal": "arn:aws:iam::111122223333:role/ClaimsWorker",
+    "RetiringPrincipal": "arn:aws:iam::111122223333:role/GrantCloser",
+    "Operations": ["Decrypt"],
+    "Constraints": {
+      "EncryptionContextEquals": {
+        "Department": "Claims"
+      }
+    }
+  }
+}`,
+    request: {
+      principal: "arn:aws:sts::111122223333:assumed-role/ClaimsWorker/batch-0412",
+      action: "kms:Decrypt",
+      resource: "arn:aws:kms:us-east-1:111122223333:key/0f1e2d3c-4b5a-4697-8877-665544332211",
+      context: "The request sends the encryption context Department=Claims, CaseId=1842, which is exactly the context used when the data was encrypted. The grant was created yesterday and is fully propagated. ClaimsWorker's identity policy allows kms:Decrypt on this key. No explicit deny exists.",
+    },
+    mode: "outcome",
+    correctOutcome: "implicit-deny",
+    decisiveLayer: "KMS Key Policy",
+    layerPrompt:
+      "Which policy layer decided this request? Treat a KMS grant as part of the key's own authorization, not as an identity or session policy.",
+    layerRationale:
+      "Authorization on the key itself is missing. The grant's EncryptionContextEquals constraint does not match, and the key policy neither names ClaimsWorker nor delegates to the account, so the identity-policy allow has no effect on this key.",
+    steps: [
+      "The key policy names only KeyAdmin and has no account-root statement. ClaimsWorker's identity-policy allow is therefore ineffective, and the grant is the only possible source of permission.",
+      "The grant matches the caller's role, the key, and the Decrypt operation, so the result depends on its constraint.",
+      "EncryptionContextEquals requires the request context to be exactly the listed pairs. The extra CaseId=1842 pair makes the match fail, although Department=Claims is present.",
+      "The context does match the ciphertext, so decryption would work cryptographically. Authorization is a separate check, and it fails first.",
+      "A grant can only allow. A constraint that does not match contributes no allow and is not an explicit deny, so the result is an implicit deny.",
+      "A new grant with EncryptionContextSubset for Department=Claims would accept this request, because Subset permits additional pairs. Dropping CaseId from the request would not help: the context would no longer match the ciphertext.",
+      "GrantCloser is the retiring principal. That lets it retire the grant, but it does not let it decrypt or change the constraint.",
+    ],
+  },
+  {
+    id: "POL-25",
+    title: "Directory attribute replaces the SAML cost center",
+    policyType: "Organizations SCP + IAM Identity Center ABAC",
+    domainId: "iam",
+    brief:
+      "This SCP is attached to the workload OU alongside FullAWSAccess. Users sign in through IAM Identity Center with an external IdP, and CostCenter reaches AWS as a session tag. Work out which CostCenter value the session really carries.",
+    policy: `{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenySecretsOutsideCostCenter",
+      "Effect": "Deny",
+      "Action": "secretsmanager:GetSecretValue",
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:ResourceTag/CostCenter": "\${aws:PrincipalTag/CostCenter}"
+        }
+      }
+    }
+  ]
+}`,
+    request: {
+      principal: "arn:aws:sts::222233334444:assumed-role/AWSReservedSSO_SecretsOperator_0123456789abcdef/analyst-07",
+      action: "secretsmanager:GetSecretValue",
+      resource: "arn:aws:secretsmanager:us-east-1:222233334444:secret:billing/api-Ab12Cd",
+      context: "The secret is tagged CostCenter=CC-200. The IdP's SAML assertion sends AccessControl:CostCenter=CC-200. Attributes for access control in IAM Identity Center also maps CostCenter, and the user's Identity Center directory value is still CC-100. The permission set allows secretsmanager:GetSecretValue on all secrets. The account is a member account.",
+    },
+    mode: "outcome",
+    correctOutcome: "explicit-deny",
+    decisiveLayer: "Organizations SCP",
+    layerRationale:
+      "The permission set allows the call. The session's CostCenter tag is CC-100, so the SCP's StringNotEquals condition is true and its Deny applies.",
+    steps: [
+      "IAM Identity Center passes access control attributes into the account as session tags, and policies read them through aws:PrincipalTag.",
+      "CostCenter arrives from two sources. When the same attribute is mapped on the Attributes for access control page, the Identity Center directory value takes precedence and replaces the value in the SAML assertion.",
+      "aws:PrincipalTag/CostCenter is therefore CC-100, not the CC-200 that the IdP sent. The secret's aws:ResourceTag/CostCenter is CC-200.",
+      "StringNotEquals compares CC-200 with CC-100 and is true, so the SCP statement matches. This is an explicit deny, and the permission-set allow cannot override it.",
+      "An identity-policy Allow with StringEquals on the same tags would have produced an implicit deny. Here the mismatch triggers a Deny statement instead.",
+      "Fix the attribute source: correct the directory value, for example through SCIM, or remove the duplicate mapping so that the SAML value is used. The user then needs a new session to receive the new tag.",
+      "An untagged secret would also be denied. A negated operator such as StringNotEquals evaluates to true when the tested key is absent from the request.",
+    ],
+  },
+  {
+    id: "POL-26",
+    title: "Bucket policy crosses accounts but the key policy does not",
+    policyType: "S3 bucket policy + KMS key policy",
+    domainId: "data-protection",
+    brief:
+      "AnalyticsReader in account 222233334444 reads an SSE-KMS object from a bucket in account 111122223333. The customer managed key is also in 111122223333. The JSON contains the complete bucket policy and the complete key policy.",
+    policy: `{
+  "bucketPolicy": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "AllowPartnerRoleRead",
+        "Effect": "Allow",
+        "Principal": {
+          "AWS": "arn:aws:iam::222233334444:role/AnalyticsReader"
+        },
+        "Action": "s3:GetObject",
+        "Resource": "arn:aws:s3:::shared-reports-111122223333/*"
+      }
+    ]
+  },
+  "keyPolicy": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "EnableIamUserPermissions",
+        "Effect": "Allow",
+        "Principal": {
+          "AWS": "arn:aws:iam::111122223333:root"
+        },
+        "Action": "kms:*",
+        "Resource": "*"
+      }
+    ]
+  }
+}`,
+    request: {
+      principal: "arn:aws:sts::222233334444:assumed-role/AnalyticsReader/daily-load",
+      action: "s3:GetObject",
+      resource: "arn:aws:s3:::shared-reports-111122223333/2026/summary.parquet",
+      context: "AnalyticsReader's identity policy allows s3:GetObject on the bucket and kms:Decrypt on the full key ARN in 111122223333. The object is encrypted under the displayed key. The key has no grants and is not shared through AWS RAM. No boundary, session policy, SCP, or RCP restricts the request, and no explicit deny exists.",
+    },
+    mode: "outcome",
+    correctOutcome: "implicit-deny",
+    decisiveLayer: "KMS Key Policy",
+    layerRationale:
+      "S3 access is allowed on both sides and the caller's identity policy allows kms:Decrypt. The key policy delegates only to its own account, 111122223333, so nothing on the key side authorizes a principal from 222233334444.",
+    steps: [
+      "For S3, cross-account access needs an allow on both sides. The identity policy and the bucket policy both allow s3:GetObject, so that part passes.",
+      "The object uses SSE-KMS, so the caller also needs kms:Decrypt on the key. Cross-account KMS access likewise needs an allow in the caller's IAM policy and authorization on the key.",
+      "The key policy contains a root statement, but it names the key owner's account. It enables IAM policies in 111122223333 and does nothing for IAM policies in 222233334444.",
+      "No key-policy statement names AnalyticsReader or its account, and no grant exists. The identity-policy allow for kms:Decrypt cannot authorize another account's key by itself.",
+      "No Deny statement matches, so the final decision is an implicit deny. The caller sees Access Denied on GetObject even though every S3 permission is correct.",
+      "Fix it in the key account: allow kms:Decrypt to the AnalyticsReader role ARN, or to arn:aws:iam::222233334444:root if that account should delegate access itself. A grant to the role is an option for temporary access.",
+      "This repair needs a customer managed key. The policy of the AWS managed key aws/s3 cannot be edited, so objects encrypted with it cannot be shared across accounts.",
+    ],
+  },
 ];

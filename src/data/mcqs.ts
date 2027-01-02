@@ -3447,4 +3447,322 @@ export const mcqs: Mcq[] = [
     ],
     correct: ["A"],
   },
+  {
+    id: "MCQ-91",
+    domainId: "data-protection",
+    officialDomainId: "data-protection",
+    services: ["CloudFront", "S3", "KMS"],
+    select: 1,
+    prompt:
+      "A CloudFront distribution in account 111122223333 uses origin access control for a bucket in account 222233334444. The bucket policy allows cloudfront.amazonaws.com with the correct AWS:SourceArn. Every object is encrypted with SSE-KMS under the AWS managed key aws/s3 in the bucket account, and every viewer request returns 403. Security requires KMS encryption and a private bucket. Which solution works?",
+    options: [
+      {
+        id: "A",
+        text: "Edit the aws/s3 key policy to allow kms:Decrypt for cloudfront.amazonaws.com with the distribution's AWS:SourceArn.",
+        rationale:
+          "The statement is the right one, but the key is wrong. You can view the policy of an AWS managed key but you cannot change it, so CloudFront cannot be added.",
+      },
+      {
+        id: "B",
+        text: "Create a customer managed key in the bucket account, allow cloudfront.amazonaws.com to call kms:Decrypt with the distribution's AWS:SourceArn in its key policy, set it as the bucket default, and copy the existing objects so they are re-encrypted under it.",
+        rationale:
+          "A customer managed key has a policy you control, so it can authorize this one distribution. The default setting affects new objects only, which is why existing objects must be rewritten. The bucket stays private and KMS encryption is kept.",
+      },
+      {
+        id: "C",
+        text: "Create a customer managed key, set it as the bucket default, and rely on the key policy's account-root statement to authorize CloudFront for new and existing objects.",
+        rationale:
+          "This fails twice. The root statement delegates to IAM principals in the key account, not to the CloudFront service principal, and existing objects stay encrypted under aws/s3 until they are rewritten.",
+      },
+      {
+        id: "D",
+        text: "Attach an IAM role from account 111122223333 to the origin access control, and give that role kms:Decrypt on the aws/s3 key.",
+        rationale:
+          "OAC signs as the CloudFront service principal and does not take an IAM role. An AWS managed key also cannot be used by principals in another account, whatever their IAM policy allows.",
+      },
+    ],
+    correct: ["B"],
+  },
+  {
+    id: "MCQ-92",
+    domainId: "data-protection",
+    officialDomainId: "data-protection",
+    services: ["CloudFront", "S3", "KMS"],
+    select: 2,
+    prompt:
+      "Distribution D1 in account 111122223333 reads SSE-KMS objects from a bucket in 222233334444 through OAC. The bucket policy allows s3:GetObject and the customer managed key policy allows kms:Decrypt, both only for D1's AWS:SourceArn. Two requirements arrive: a new distribution D2 in 111122223333 must read the same objects, and D1 must accept single-request PUT uploads. D1's cache behavior already permits PUT. Access must stay limited to these distributions. Which TWO changes are required? (Choose TWO.)",
+    options: [
+      {
+        id: "A",
+        text: "Add D2's distribution ARN to the AWS:SourceArn condition of the read statements in both the bucket policy and the key policy.",
+        rationale:
+          "SourceArn identifies one distribution, so D2 fails at both resources until each policy lists it. Changing only the bucket policy would move the failure from S3 to KMS.",
+      },
+      {
+        id: "B",
+        text: "Replace AWS:SourceArn with aws:SourceAccount equal to 222233334444 in both policies so that any distribution serving this bucket is accepted.",
+        rationale:
+          "SourceAccount is the account of the resource that makes the service request, here the distributions' account 111122223333. This value never matches, and even the correct account would admit every distribution in it.",
+      },
+      {
+        id: "C",
+        text: "Add s3:PutObject to the bucket policy only, because S3 encrypts new objects with its own service permissions.",
+        rationale:
+          "SSE-KMS uploads need the requester to be authorized for kms:GenerateDataKey. With only the S3 permission, the upload is denied at the key.",
+      },
+      {
+        id: "D",
+        text: "For D1's SourceArn only, allow s3:PutObject in the bucket policy and kms:GenerateDataKey in the key policy.",
+        rationale:
+          "A PUT to an SSE-KMS bucket needs the S3 write action and a data key. Separate statements scoped to D1 keep D2 read-only.",
+      },
+      {
+        id: "E",
+        text: "Allow arn:aws:iam::111122223333:root in the key policy so that both distributions inherit access from their account.",
+        rationale:
+          "Distributions do not inherit IAM permissions. This statement opens the key to IAM principals in the other account and does nothing for CloudFront.",
+      },
+    ],
+    correct: ["A", "D"],
+  },
+  {
+    id: "MCQ-93",
+    domainId: "data-protection",
+    officialDomainId: "data-protection",
+    services: ["KMS"],
+    select: 2,
+    prompt:
+      "Account 111122223333 owns a KMS key and created a grant on it. The grantee is role PartnerJob in 222233334444, the operations list contains only Decrypt, and the RetiringPrincipal is role PartnerCloser in 222233334444. The job is finished, but PartnerJob receives an access error when it calls RetireGrant. The access must end without a key-policy change. Which TWO actions can delete the grant? (Choose TWO.)",
+    options: [
+      {
+        id: "A",
+        text: "Add kms:RetireGrant for PartnerJob to the key policy, because the key policy is the primary control for every KMS operation.",
+        rationale:
+          "This breaks the no-change requirement and would not work. The kms:RetireGrant permission is not effective in a key policy, because the grant determines who can retire it.",
+      },
+      {
+        id: "B",
+        text: "Have PartnerCloser call RetireGrant.",
+        rationale:
+          "The retiring principal named in the grant can retire it, even from another account, and does not need a separate kms:RetireGrant permission. An explicit deny in its IAM policies could still block the call.",
+      },
+      {
+        id: "C",
+        text: "Have PartnerJob retry RetireGrant with the grant token, because a token gives the grantee full control of the grant.",
+        rationale:
+          "A grant token only covers the delay before a new grant is available everywhere. A grantee can retire a grant only when RetireGrant is one of its operations, and this grant lists only Decrypt.",
+      },
+      {
+        id: "D",
+        text: "Have a key administrator in 111122223333 who has kms:RevokeGrant call RevokeGrant with the key ID and the grant ID.",
+        rationale:
+          "RevokeGrant is authorized through key and IAM policies, so an administrator can end the access without being named in the grant. The grantee might keep access briefly while the change propagates.",
+      },
+      {
+        id: "E",
+        text: "Wait 24 hours, because a grant that has a retiring principal expires automatically.",
+        rationale:
+          "Grants have no built-in expiration. A retiring principal is someone who can delete the grant, not a timer, so a forgotten grant remains in effect.",
+      },
+    ],
+    correct: ["B", "D"],
+  },
+  {
+    id: "MCQ-94",
+    domainId: "data-protection",
+    officialDomainId: "data-protection",
+    services: ["KMS"],
+    select: 1,
+    prompt:
+      "A company is leaving us-east-1. Its multi-Region primary key is there, with replicas in eu-west-1 and ap-southeast-2 that applications use all day to decrypt client-side encrypted data. The us-east-1 key must be deleted, the other Regions must keep working without re-encryption, and key administrators must be able to replicate the key to more Regions later. What should they do?",
+    options: [
+      {
+        id: "A",
+        text: "Schedule deletion of the us-east-1 key. When its waiting period ends, KMS promotes the oldest replica to primary.",
+        rationale:
+          "KMS does not promote a replica by itself. A primary key that still has replicas stays in PendingReplicaDeletion, and its waiting period does not start until the last replica is deleted.",
+      },
+      {
+        id: "B",
+        text: "Delete both replicas, delete the us-east-1 key, then create a new multi-Region key in eu-west-1 with the same alias.",
+        rationale:
+          "An alias is only a name. The new key has different key material and cannot decrypt the existing ciphertext, so this causes permanent data loss.",
+      },
+      {
+        id: "C",
+        text: "Call ReplicateKey on the eu-west-1 replica to turn it into a second primary, then delete the us-east-1 key.",
+        rationale:
+          "Only a primary key can be replicated, and a set of related multi-Region keys has exactly one primary. ReplicateKey also creates a replica and never changes which key is primary.",
+      },
+      {
+        id: "D",
+        text: "Call UpdatePrimaryRegion to make eu-west-1 the primary, give the administrators kms:ReplicateKey in the eu-west-1 key policy, wait for the Enabled state, then schedule deletion of the us-east-1 key, which is now a replica.",
+        rationale:
+          "The swap keeps every key ARN and the shared key material, and cryptographic operations continue during the short Updating state. Key policies are independent and do not move with the primary role, so ReplicateKey permission must be set in eu-west-1. A replica can be deleted without affecting the other keys.",
+      },
+    ],
+    correct: ["D"],
+  },
+  {
+    id: "MCQ-95",
+    domainId: "infrastructure",
+    officialDomainId: "infrastructure-security",
+    services: ["Network Firewall", "VPC", "Transit Gateway"],
+    select: 1,
+    prompt:
+      "Spoke VPCs send traffic through AWS Network Firewall in an inspection VPC. Appliance mode is enabled, and flow logs confirm that both directions of each flow use the same firewall endpoint. The firewall policy's stateless default action forwards to the stateful rules. To save cost, an engineer added one stateless rule that passes TCP from 10.0.0.0/8 to port 443. HTTPS sessions now fail, and the Suricata rules for that traffic no longer match. What is the best correction?",
+    options: [
+      {
+        id: "A",
+        text: "Turn off appliance mode so that each direction can use the endpoint in its own Availability Zone.",
+        rationale:
+          "The paths are already symmetric. Turning off appliance mode can send the two directions to different endpoints, which Network Firewall does not support.",
+      },
+      {
+        id: "B",
+        text: "Add a security group rule on the servers that allows outbound ephemeral ports to 10.0.0.0/8.",
+        rationale:
+          "Security groups are stateful and already allow replies to permitted connections. The problem is inside the firewall, where the two engines see different halves of the flow.",
+      },
+      {
+        id: "C",
+        text: "Replace the one-way pass rule with stateless rules that forward both directions of this traffic to the stateful rule groups.",
+        rationale:
+          "The pass action sends client packets past the stateful engine, while replies match no stateless rule and are forwarded to it. The stateful engine then sees half a connection. Forwarding both directions restores full flow context and the required inspection.",
+      },
+      {
+        id: "D",
+        text: "Add a matching stateless pass rule for the replies so that neither direction reaches the stateful engine.",
+        rationale:
+          "Paired pass rules would restore connectivity, but this HTTPS traffic would then skip the Suricata rules completely. That removes the inspection the design exists to provide.",
+      },
+    ],
+    correct: ["C"],
+  },
+  {
+    id: "MCQ-96",
+    domainId: "infrastructure",
+    officialDomainId: "infrastructure-security",
+    services: ["Gateway Load Balancer", "Transit Gateway", "VPC"],
+    select: 3,
+    prompt:
+      "A team puts third-party stateful firewalls behind a Gateway Load Balancer in an inspection VPC attached to a transit gateway. Connections between spokes in different Availability Zones drop because requests and replies enter the inspection VPC in different zones. Separately, new appliances receive no traffic because their security group allows only TCP 443 from the spoke CIDRs. An engineer also proposes 2-tuple flow stickiness. Which THREE actions produce a working, supported design? (Choose THREE.)",
+    options: [
+      {
+        id: "A",
+        text: "Enable appliance mode on the transit gateway attachment of the inspection VPC.",
+        rationale:
+          "Appliance mode makes the transit gateway use the same Availability Zone of that attachment for the life of a flow. Requests and replies then reach the same zonal endpoint.",
+      },
+      {
+        id: "B",
+        text: "Enable appliance mode on every spoke attachment and leave it off on the inspection VPC attachment.",
+        rationale:
+          "The setting belongs on the attachment of the VPC that contains the appliances. Setting it only on spokes does not control which zone of the inspection VPC receives each direction.",
+      },
+      {
+        id: "C",
+        text: "Keep the target group's default 5-tuple flow stickiness.",
+        rationale:
+          "Gateway Load Balancer supports only 5-tuple stickiness together with transit gateway appliance mode. It keeps both directions of a TCP or UDP flow on one appliance.",
+      },
+      {
+        id: "D",
+        text: "Change the target group to 2-tuple stickiness so that all traffic between two hosts uses one appliance.",
+        rationale:
+          "2-tuple and 3-tuple stickiness exist, but they are not supported when transit gateway appliance mode is on. This design needs appliance mode.",
+      },
+      {
+        id: "E",
+        text: "Allow UDP port 6081 to the appliances in their security group.",
+        rationale:
+          "Gateway Load Balancer wraps the original packets in GENEVE and sends them on UDP 6081. The appliance interface receives the outer packet, so this is the port its security group must allow.",
+      },
+      {
+        id: "F",
+        text: "Add every spoke application port to the appliance security group, because Gateway Load Balancer delivers the original packets without encapsulation.",
+        rationale:
+          "The original packet is preserved, but inside a GENEVE tunnel. Rules for inner application ports do not match the outer UDP traffic, so the appliances would still receive nothing.",
+      },
+    ],
+    correct: ["A", "C", "E"],
+  },
+  {
+    id: "MCQ-97",
+    domainId: "iam",
+    officialDomainId: "identity-access-management",
+    services: ["IAM Identity Center", "Organizations", "EC2"],
+    select: 1,
+    prompt:
+      "One IAM Identity Center permission set serves all developers. It allows ec2:StartInstances and ec2:StopInstances only when aws:ResourceTag/CostCenter equals ${aws:PrincipalTag/CostCenter}, and it allows ec2:CreateTags and ec2:DeleteTags on all instances. The session tags are correct. A tester with CostCenter=CC-100 still stopped an instance that belonged to CC-200. Tags are normally written by the role TagPipeline. Which change closes the gap across all member accounts and keeps one permission set?",
+    options: [
+      {
+        id: "A",
+        text: "Change StringEquals to StringEqualsIgnoreCase in the permission set so that tag values cannot be spoofed with different capitalization.",
+        rationale:
+          "CC-100 and CC-200 differ in more than case, so capitalization was not the cause. Ignoring case would make the match looser, not stricter.",
+      },
+      {
+        id: "B",
+        text: "Remove CostCenter from Attributes for access control so that developers can no longer see the value they need to copy.",
+        rationale:
+          "This removes the session tag that the policy depends on, so legitimate access stops. Hiding a value is also not an access control.",
+      },
+      {
+        id: "C",
+        text: "Create a separate permission set for each cost center that lists its instance IDs, and delete the tag conditions.",
+        rationale:
+          "Static lists could limit access, but they break the single permission set requirement and must be changed for every new instance. They give up the benefit of ABAC.",
+      },
+      {
+        id: "D",
+        text: "Attach an SCP that denies ec2:DeleteTags, and denies ec2:CreateTags when aws:TagKeys includes CostCenter, unless aws:PrincipalArn is the TagPipeline role.",
+        rationale:
+          "The tester could retag the instance to CC-100 and then satisfy the condition. In ABAC, permission to change the tag is permission to change access. An SCP protects the authorization tag in every member account and leaves the tagging role working.",
+      },
+    ],
+    correct: ["D"],
+  },
+  {
+    id: "MCQ-98",
+    domainId: "governance",
+    officialDomainId: "security-foundations-governance",
+    services: ["Organizations", "IAM Identity Center"],
+    select: 2,
+    prompt:
+      "An organization registers its security account as the delegated administrator for IAM Identity Center to reduce use of the management account. Before go-live, a reviewer asks what the security account can and cannot do, and how the management account stays protected. Which TWO statements are correct? (Choose TWO.)",
+    options: [
+      {
+        id: "A",
+        text: "The IAM Identity Center instance moves to the security account, so the management account no longer needs protection for workforce access.",
+        rationale:
+          "Delegation extends administration, but the organization instance always stays in the management account. Only that account can register or deregister the delegated administrator.",
+      },
+      {
+        id: "B",
+        text: "The security account cannot change permission sets that are provisioned in the management account. Those stay under the control of management-account administrators.",
+        rationale:
+          "This is a documented limit of Identity Center delegation. Dedicated permission sets for the management account keep that boundary clear and avoid shared sets that the delegated administrator cannot edit.",
+      },
+      {
+        id: "C",
+        text: "A second member account can be registered for IAM Identity Center at the same time, so that two teams can separate users from permission sets.",
+        rationale:
+          "IAM Identity Center supports only one delegated administrator account at a time. Some other services allow more, so check the limit for each service.",
+      },
+      {
+        id: "D",
+        text: "Registration also lets the security account create and attach SCPs, and exempts it from SCPs that apply to its OU.",
+        rationale:
+          "Service registration gives only read access to Organizations data. Policy management needs a separate resource-based delegation policy. SCPs still apply to a delegated administrator, because it is a member account.",
+      },
+      {
+        id: "E",
+        text: "The security account can edit group membership, so management-account access should be assigned to individual users instead of groups.",
+        rationale:
+          "A group assignment would let a delegated administrator gain or give management-account access by adding a member, without touching the permission set. AWS recommends direct user assignments for that account.",
+      },
+    ],
+    correct: ["B", "E"],
+  },
 ];
