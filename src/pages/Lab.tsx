@@ -3,10 +3,12 @@ import { useSearchParams } from "react-router-dom";
 import { examTraps } from "../data/examTraps";
 import { policyLabs } from "../data/policyLabs";
 import { cx } from "../lib/format";
+import { blindLabel, useBlindMode } from "../state/blindMode";
 import { useProgress } from "../state/progress";
 import { CodeBlock } from "../components/ui";
 import { LogForensics } from "../components/LogForensics";
 import type { Outcome, PolicyLayer } from "../types/content";
+import type { LabRecord } from "../types/progress";
 
 const outcomes: { id: Outcome; label: string }[] = [
   { id: "explicit-allow", label: "Explicit Allow" },
@@ -29,6 +31,24 @@ const layerHints: Record<PolicyLayer, string> = {
 const policyLayers = Object.keys(layerHints) as PolicyLayer[];
 
 type LabTab = "policy" | "traps" | "forensics";
+type LabFilter = "all" | "missed" | "unattempted";
+
+// Records saved before layer attribution have no lastLayerCorrect, so they count as missed only on the answer itself.
+const labFilters: { id: LabFilter; label: string; empty: string; matches: (row: LabRecord | undefined) => boolean }[] = [
+  { id: "all", label: "All", empty: "No policy labs available.", matches: () => true },
+  {
+    id: "missed",
+    label: "Missed / Wrong Layer",
+    empty: "No missed labs. Labs appear here when your latest answer or decisive layer was wrong.",
+    matches: (row) => row?.lastCorrect === false || row?.lastLayerCorrect === false,
+  },
+  {
+    id: "unattempted",
+    label: "Unattempted",
+    empty: "You have attempted every policy lab.",
+    matches: (row) => !row?.attempts,
+  },
+];
 
 export function LabPage() {
   const [params, setParams] = useSearchParams();
@@ -41,7 +61,10 @@ export function LabPage() {
   const [pickedOutcome, setPickedOutcome] = useState<Outcome | null>(null);
   const [pickedLine, setPickedLine] = useState<number | null>(null);
   const [pickedLayer, setPickedLayer] = useState<PolicyLayer | null>(null);
-  const [revealed, setRevealed] = useState(false);
+  const [revealedId, setRevealedId] = useState<string | null>(null);
+  const [filterId, setFilterId] = useState<LabFilter>("all");
+  const [heldId, setHeldId] = useState<string | null>(null);
+  const { blindMode, toggleBlindMode } = useBlindMode();
   const [verdict, setVerdict] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -52,7 +75,8 @@ export function LabPage() {
     setPickedOutcome(null);
     setPickedLine(null);
     setPickedLayer(null);
-    setRevealed(false);
+    setRevealedId(null);
+    setHeldId(null);
     setVerdict(null);
   }, [activeLab.id]);
 
@@ -76,6 +100,17 @@ export function LabPage() {
     setParams(search);
   }
 
+  // Tied to the lab ID so switching labs never shows the next lab's title or answer before the reset above runs.
+  const revealed = revealedId === activeLab.id;
+  const masked = blindMode && !revealed;
+  const activeFilter = labFilters.find((item) => item.id === filterId) ?? labFilters[0];
+  const hasMatches = policyLabs.some((lab) => activeFilter.matches(store.labs[lab.id]));
+
+  function chooseFilter(next: LabFilter) {
+    setFilterId(next);
+    setHeldId(null);
+  }
+
   const correctLine = activeLab.policy.split("\n").findIndex((line) => line.includes(activeLab.correctLineIncludes ?? "___none___")) + 1;
 
   const answerPicked = activeLab.mode === "outcome" ? pickedOutcome !== null : pickedLine !== null;
@@ -86,7 +121,9 @@ export function LabPage() {
     if (revealed || !answerPicked || !pickedLayer) return;
     const correct = activeLab.mode === "outcome" ? pickedOutcome === activeLab.correctOutcome : pickedLine === correctLine;
     setVerdict(correct);
-    setRevealed(true);
+    setRevealedId(activeLab.id);
+    // Submitting can drop the lab out of the current filter. Keep it listed until the learner moves on.
+    if (activeFilter.matches(store.labs[activeLab.id])) setHeldId(activeLab.id);
     recordLab(activeLab.id, correct, layerCorrect);
   }
 
@@ -106,13 +143,60 @@ export function LabPage() {
         <button type="button" className={cx("btn", tab === "forensics" ? "bg-aws-orange text-ink-950" : "btn-ghost")} onClick={() => setTab("forensics")}>
           Log Forensics Drills
         </button>
+        {tab !== "traps" && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={blindMode}
+            title="Hides titles, topics, and hints until you answer"
+            className="btn-ghost sm:ml-auto"
+            onClick={toggleBlindMode}
+          >
+            Exam Blind Mode
+            <span
+              aria-hidden="true"
+              className={cx("flex h-5 w-9 items-center rounded-full p-0.5 transition", blindMode ? "bg-aws-orange" : "bg-slate-400 dark:bg-slate-600")}
+            >
+              <span className={cx("h-4 w-4 rounded-full bg-white shadow transition", blindMode && "translate-x-4")} />
+            </span>
+          </button>
+        )}
       </div>
+      {tab !== "traps" && blindMode && (
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          Blind mode is on. Titles, topics, and hints stay hidden until you answer, including on repeat attempts.
+        </p>
+      )}
 
       {tab === "policy" && (
         <div className="grid gap-4 xl:grid-cols-[280px_1fr]">
-          <aside className="space-y-2">
-            {policyLabs.map((lab) => {
+          <aside className="min-w-0 space-y-2">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter policy labs">
+              {labFilters.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={item.id === filterId}
+                  onClick={() => chooseFilter(item.id)}
+                  className={cx(
+                    "btn rounded-full px-3 py-1 text-xs",
+                    item.id === filterId ? "bg-ink-900 text-white dark:bg-white dark:text-ink-950" : "btn-ghost",
+                  )}
+                >
+                  {item.label} ({policyLabs.filter((lab) => item.matches(store.labs[lab.id])).length})
+                </button>
+              ))}
+            </div>
+            {!hasMatches && <p className="panel p-3 text-sm text-slate-600 dark:text-slate-300">{activeFilter.empty}</p>}
+            {policyLabs.map((lab, index) => {
               const row = store.labs[lab.id];
+              if (!activeFilter.matches(row) && lab.id !== heldId) return null;
+              const hidden = blindMode && lab.id !== revealedId;
+              const details = [
+                hidden ? null : lab.policyType,
+                row ? (row.lastCorrect ? "last answer correct" : "last answer missed") : hidden ? "not attempted" : null,
+                row?.lastLayerCorrect === undefined ? null : row.lastLayerCorrect ? "layer correct" : "layer missed",
+              ];
               return (
                 <button
                   key={lab.id}
@@ -121,37 +205,35 @@ export function LabPage() {
                   className={cx("panel w-full p-3 text-left", lab.id === activeLab.id && "ring-1 ring-aws-orange")}
                 >
                   <p className="font-mono text-xs text-aws-orange">{lab.id}</p>
-                  <p className="text-sm font-medium">{lab.title}</p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    {lab.policyType}
-                    {row ? ` · ${row.lastCorrect ? "last answer correct" : "last answer missed"}` : ""}
-                    {row?.lastLayerCorrect === undefined ? "" : row.lastLayerCorrect ? " · layer correct" : " · layer missed"}
-                  </p>
+                  <p className="text-sm font-medium">{hidden ? blindLabel("Policy Lab", index) : lab.title}</p>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{details.filter(Boolean).join(" · ")}</p>
                 </button>
               );
             })}
           </aside>
-          <section className="space-y-4">
+          <section className="min-w-0 space-y-4">
             <div className="panel p-4">
               <p className="font-mono text-sm text-aws-orange">{activeLab.id}</p>
-              <h2 className="text-xl font-semibold">{activeLab.title}</h2>
+              <h2 className="text-xl font-semibold">
+                {masked ? blindLabel("Policy Lab", policyLabs.indexOf(activeLab)) : activeLab.title}
+              </h2>
               <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{activeLab.brief}</p>
               <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
                 <div>
                   <dt className="text-xs uppercase tracking-wider text-slate-500">Principal</dt>
-                  <dd className="font-mono text-xs">{activeLab.request.principal}</dd>
+                  <dd className="break-all font-mono text-xs">{activeLab.request.principal}</dd>
                 </div>
                 <div>
                   <dt className="text-xs uppercase tracking-wider text-slate-500">Action</dt>
-                  <dd className="font-mono text-xs">{activeLab.request.action}</dd>
+                  <dd className="break-all font-mono text-xs">{activeLab.request.action}</dd>
                 </div>
                 <div className="sm:col-span-2">
                   <dt className="text-xs uppercase tracking-wider text-slate-500">Resource</dt>
-                  <dd className="font-mono text-xs">{activeLab.request.resource}</dd>
+                  <dd className="break-all font-mono text-xs">{activeLab.request.resource}</dd>
                 </div>
                 <div className="sm:col-span-2">
                   <dt className="text-xs uppercase tracking-wider text-slate-500">Request context</dt>
-                  <dd>{activeLab.request.context}</dd>
+                  <dd className="[overflow-wrap:anywhere]">{activeLab.request.context}</dd>
                 </div>
               </dl>
             </div>
@@ -203,7 +285,7 @@ export function LabPage() {
                     )}
                   >
                     <span className="block font-medium">{layer}</span>
-                    <span className="block text-xs text-slate-500">{layerHints[layer]}</span>
+                    {!masked && <span className="block text-xs text-slate-500">{layerHints[layer]}</span>}
                   </button>
                 ))}
               </div>
@@ -316,7 +398,7 @@ export function LabPage() {
           })}
         </div>
       )}
-      {tab === "forensics" && <LogForensics requested={requestedDrill} onOpen={openDrill} />}
+      {tab === "forensics" && <LogForensics requested={requestedDrill} onOpen={openDrill} blindMode={blindMode} />}
     </div>
   );
 }

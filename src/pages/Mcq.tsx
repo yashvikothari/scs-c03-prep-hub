@@ -20,6 +20,9 @@ type Phase = "setup" | "run" | "report";
 type ReviewFilter = "all" | "incorrect" | "flagged";
 type MockMinutes = 170 | 200;
 
+// store.weakDomains lists every started track under 70, which can be all six. Drill only the lowest few.
+const WEAK_DRILL_DOMAINS = 2;
+
 export function McqPage() {
   const [params] = useSearchParams();
   const { store, toggleBookmark, recordMcq, recordMcqBatch, recordExam } = useProgress();
@@ -51,6 +54,13 @@ export function McqPage() {
   }, []);
 
   const pool = mcqs.filter((question) => selected.includes(question.domainId));
+  const attemptedCount = mcqs.filter((item) => (store.mcq[item.id]?.attempts ?? 0) > 0).length;
+  const missedPool = mcqs.filter((item) => {
+    const row = store.mcq[item.id];
+    return row !== undefined && row.attempts > 0 && !row.lastCorrect;
+  });
+  const weakDrillDomains = store.weakDomains.slice(0, WEAK_DRILL_DOMAINS);
+  const weakPool = mcqs.filter((item) => weakDrillDomains.includes(item.domainId));
   const question = byId[order[index]];
   const remaining = Math.max(0, Math.ceil((endsAt - now) / 1000));
   const isTimed = mode === "exam" || mode === "mock";
@@ -127,6 +137,10 @@ export function McqPage() {
     let session: Mcq[];
     if (mode === "mock") session = buildWeightedMock(mcqs, MOCK_QUESTION_LIMIT);
     else session = mode === "exam" ? shuffle(pool) : [...pool];
+    begin(session);
+  }
+
+  function begin(session: Mcq[]) {
     if (!session.length) return;
 
     const ids = session.map((item) => item.id);
@@ -242,30 +256,46 @@ export function McqPage() {
               <button type="button" className="btn-primary mt-5" onClick={start}>Start Full Mock</button>
             </div>
           ) : (
-            <div className="panel p-5">
-              <p className="text-sm text-slate-600 dark:text-slate-300">
-                {mode === "study"
-                  ? "Check each question immediately. The correct rationale and every distractor explanation appear together."
-                  : "Each question adds 75 seconds. Flag items, use the navigator, and submit unanswered items as incorrect."}
-              </p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <button type="button" className="btn-ghost" onClick={() => setSelected(domains.map((domain) => domain.id))}>Full Mock Mix</button>
-                {domains.map((domain) => (
-                  <button
-                    key={domain.id}
-                    type="button"
-                    onClick={() => toggleDomain(domain.id)}
-                    className={cx("btn", selected.includes(domain.id) ? "bg-ink-900 text-white dark:bg-white dark:text-ink-950" : "btn-ghost")}
-                  >
-                    {domain.short}
-                  </button>
-                ))}
+            <>
+              {mode === "study" && (
+                <div className="grid gap-3 md:grid-cols-2">
+                  <DrillCard title="Missed Questions" count={missedPool.length} onStart={() => begin(missedPool)}>
+                    {missedPool.length
+                      ? "Every question where your latest answer was wrong, across all domains."
+                      : attemptedCount
+                        ? "No missed questions right now. Your latest answer to every question you attempted was correct."
+                        : "No missed questions yet. Answer some questions first, and any you get wrong will collect here."}
+                  </DrillCard>
+                  <DrillCard title="Weak Domains" count={weakPool.length} onStart={() => begin(weakPool)}>
+                    Your lowest readiness right now: {weakDrillDomains.map((id) => domainById(id).short).join(" and ")}.
+                  </DrillCard>
+                </div>
+              )}
+              <div className="panel p-5">
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  {mode === "study"
+                    ? "Check each question immediately. The correct rationale and every distractor explanation appear together."
+                    : "Each question adds 75 seconds. Flag items, use the navigator, and submit unanswered items as incorrect."}
+                </p>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button type="button" className="btn-ghost" onClick={() => setSelected(domains.map((domain) => domain.id))}>Full Mock Mix</button>
+                  {domains.map((domain) => (
+                    <button
+                      key={domain.id}
+                      type="button"
+                      onClick={() => toggleDomain(domain.id)}
+                      className={cx("btn", selected.includes(domain.id) ? "bg-ink-900 text-white dark:bg-white dark:text-ink-950" : "btn-ghost")}
+                    >
+                      {domain.short}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-4 font-mono text-sm">
+                  {pool.length} questions{mode === "exam" ? ` · ${formatTime(pool.length * 75)}` : ""}
+                </p>
+                <button type="button" className="btn-primary mt-4" disabled={!pool.length} onClick={start}>Start</button>
               </div>
-              <p className="mt-4 font-mono text-sm">
-                {pool.length} questions{mode === "exam" ? ` · ${formatTime(pool.length * 75)}` : ""}
-              </p>
-              <button type="button" className="btn-primary mt-4" disabled={!pool.length} onClick={start}>Start</button>
-            </div>
+            </>
           )}
         </section>
       )}
@@ -457,6 +487,21 @@ function ModeCard({
       <p className="font-semibold">{title}</p>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{description}</p>
     </button>
+  );
+}
+
+function DrillCard({ title, count, onStart, children }: { title: string; count: number; onStart: () => void; children: ReactNode }) {
+  return (
+    <div className="panel flex flex-col items-start p-5">
+      <div className="flex w-full items-baseline justify-between gap-3">
+        <h2 className="font-semibold">{title}</h2>
+        <p className="font-mono text-sm">{count} {count === 1 ? "question" : "questions"}</p>
+      </div>
+      <p className="mb-4 mt-1 text-sm text-slate-600 dark:text-slate-300">{children}</p>
+      <button type="button" className="btn-primary mt-auto" disabled={!count} aria-label={`Start ${title} drill`} onClick={onStart}>
+        Start drill
+      </button>
+    </div>
   );
 }
 

@@ -3,17 +3,29 @@ import { CircleCheck, CircleX, RotateCcw } from "lucide-react";
 import { domainById } from "../data/domains";
 import { logForensics } from "../data/logForensics";
 import { cx } from "../lib/format";
+import { blindLabel } from "../state/blindMode";
 import { useProgress } from "../state/progress";
 import { CodeBlock, ServiceChips } from "./ui";
 
-export function LogForensics({ requested, onOpen }: { requested: string | null; onOpen: (id: string) => void }) {
+export function LogForensics({
+  requested,
+  onOpen,
+  blindMode,
+}: {
+  requested: string | null;
+  onOpen: (id: string) => void;
+  blindMode: boolean;
+}) {
   const { store, recordForensics } = useProgress();
   const active = logForensics.find((drill) => drill.id === requested) ?? logForensics[0];
-  const [picked, setPicked] = useState<string | null>(null);
+  const [answer, setAnswer] = useState<{ drillId: string; optionId: string } | null>(null);
+  // Tied to the drill ID so switching drills never shows the next drill's title or answer before the reset below runs.
+  const picked = answer?.drillId === active.id ? answer.optionId : null;
+  const masked = blindMode && picked === null;
   const completed = logForensics.filter((drill) => store.forensics[drill.id]?.lastCorrect).length;
 
   useEffect(() => {
-    setPicked(null);
+    setAnswer(null);
   }, [active.id]);
 
   const selected = active.options.find((option) => option.id === picked);
@@ -23,7 +35,7 @@ export function LogForensics({ requested, onOpen }: { requested: string | null; 
     if (picked) return;
     const option = active.options.find((item) => item.id === optionId);
     if (!option) return;
-    setPicked(optionId);
+    setAnswer({ drillId: active.id, optionId });
     recordForensics(active.id, option.correct);
   }
 
@@ -34,8 +46,9 @@ export function LogForensics({ requested, onOpen }: { requested: string | null; 
           <p className="text-xs uppercase tracking-[0.16em] text-slate-500">Correct on latest attempt</p>
           <p className="mt-1 font-mono text-2xl">{completed}/{logForensics.length}</p>
         </div>
-        {logForensics.map((drill) => {
+        {logForensics.map((drill, index) => {
           const result = store.forensics[drill.id];
+          const hidden = blindMode && (drill.id !== active.id || masked);
           return (
             <button
               key={drill.id}
@@ -51,8 +64,8 @@ export function LogForensics({ requested, onOpen }: { requested: string | null; 
                   </span>
                 )}
               </div>
-              <p className="mt-1 text-sm font-medium leading-5">{drill.title}</p>
-              <p className="mt-1 text-xs text-slate-500">{drill.source}</p>
+              <p className="mt-1 text-sm font-medium leading-5">{hidden ? blindLabel("Log Drill", index) : drill.title}</p>
+              {!hidden && <p className="mt-1 text-xs text-slate-500">{drill.source}</p>}
             </button>
           );
         })}
@@ -62,12 +75,12 @@ export function LogForensics({ requested, onOpen }: { requested: string | null; 
         <div className="panel p-4">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-sm text-aws-orange">{active.id}</span>
-            <span className="chip">{active.source}</span>
+            {!masked && <span className="chip">{active.source}</span>}
             <span className="chip">{active.difficulty}</span>
-            <span className="chip">{domainById(active.domainId).short}</span>
+            {!masked && <span className="chip">{domainById(active.domainId).short}</span>}
           </div>
-          <h2 className="mt-2 text-xl font-semibold">{active.title}</h2>
-          <div className="mt-3"><ServiceChips services={active.services} /></div>
+          <h2 className="mt-2 text-xl font-semibold">{masked ? blindLabel("Log Drill", logForensics.indexOf(active)) : active.title}</h2>
+          {!masked && <div className="mt-3"><ServiceChips services={active.services} /></div>}
           <p className="mt-4 text-sm leading-6 text-slate-700 dark:text-slate-200">{active.prompt}</p>
         </div>
 
@@ -112,7 +125,7 @@ export function LogForensics({ requested, onOpen }: { requested: string | null; 
               <p className={cx("font-semibold", selected.correct ? "text-emerald-600 dark:text-emerald-300" : "text-rose-600 dark:text-rose-300")}>
                 {selected.correct ? "Correct root-cause read" : `Correct answer: ${correct.id}`}
               </p>
-              <button type="button" className="btn-ghost" onClick={() => setPicked(null)}>
+              <button type="button" className="btn-ghost" onClick={() => setAnswer(null)}>
                 <RotateCcw className="h-4 w-4" /> Try again
               </button>
             </div>
