@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "verify:policy-labs": "node scripts/verify-policy-labs.mjs",
-    "build": "npm run verify:policy-labs && tsc --noEmit && vite build",
+    "verify:all": "node scripts/verify-all.mjs",
+    "build": "npm run verify:all && tsc --noEmit && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

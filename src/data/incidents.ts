@@ -17,9 +17,9 @@ export const incidents: Scenario[] = [
         content: `{
   "Records": [
     {
-      "eventTime": "2026-04-11T02:14:08Z",
-      "eventSource": "iam.amazonaws.com",
-      "eventName": "PassRole",
+      "eventTime": "2026-04-11T02:14:11Z",
+      "eventSource": "lambda.amazonaws.com",
+      "eventName": "CreateFunction20150331",
       "awsRegion": "us-east-1",
       "sourceIPAddress": "203.0.113.44",
       "userAgent": "aws-cli/2.17.0",
@@ -30,17 +30,6 @@ export const incidents: Scenario[] = [
         "userName": "dev-pipeline",
         "sessionContext": { "attributes": { "mfaAuthenticated": "false" } }
       },
-      "requestParameters": {
-        "roleArn": "arn:aws:iam::111122223333:role/lambda-admin-exec",
-        "passedToService": "lambda.amazonaws.com"
-      }
-    },
-    {
-      "eventTime": "2026-04-11T02:14:11Z",
-      "eventSource": "lambda.amazonaws.com",
-      "eventName": "CreateFunction20150331",
-      "sourceIPAddress": "203.0.113.44",
-      "userIdentity": { "type": "IAMUser", "userName": "dev-pipeline" },
       "requestParameters": {
         "functionName": "tmp-maintenance",
         "role": "arn:aws:iam::111122223333:role/lambda-admin-exec",
@@ -129,15 +118,14 @@ export const incidents: Scenario[] = [
     "note": "No high-severity IAM finding. PassRole to an already trusted service can look like normal automation."
   },
   "otherRegions": ["us-east-1", "us-west-2", "eu-west-1"],
-  "note": "ListFunctions was not checked outside us-east-1. CloudTrail shows no other PassRole in this account during the window, but the execution role's own API calls are a separate lookup."
+  "note": "ListFunctions was not checked outside us-east-1. CloudTrail shows no other function created or updated with this role in us-east-1 during the window, but the execution role's own API calls are a separate lookup."
 }`,
       },
       {
         id: "timeline",
         label: "Timeline",
         content: `02:11:02Z  Console login for dev-pipeline from 203.0.113.44. MFA authenticated = false.
-02:14:08Z  iam:PassRole of lambda-admin-exec to lambda.amazonaws.com.
-02:14:11Z  lambda:CreateFunction tmp-maintenance using that role. Timeout 60 seconds. No VPC.
+02:14:11Z  lambda:CreateFunction tmp-maintenance with role lambda-admin-exec. Timeout 60 seconds. No VPC. iam:PassRole is checked here but has no CloudTrail event of its own.
 02:16:40Z  lambda:Invoke, RequestResponse. Caller is still dev-pipeline, so the function code ran as lambda-admin-exec.
 02:17:02Z  lambda:DeleteFunction. CloudWatch log group is already gone.
 02:19:18Z  No StopLogging event. Organization trail in the log-archive account still has the management events.
@@ -252,12 +240,12 @@ Gap        API calls made by role/lambda-admin-exec during the invoke are not in
         choices: [
           {
             id: "a",
-            text: "Replace the user policy so iam:PassRole is only the deployment role ARN, conditioned on iam:PassedToService = lambda.amazonaws.com. Give lambda-admin-exec a least-privilege policy. Add an EventBridge rule on PassRole of admin roles. Confirm no new users, keys, or functions appeared in the role's CloudTrail. Require MFA for the human owner of the pipeline user.",
+            text: "Replace the user policy so iam:PassRole is only the deployment role ARN, conditioned on iam:PassedToService = lambda.amazonaws.com. Give lambda-admin-exec a least-privilege policy. Add an EventBridge rule on Lambda create and update-configuration events whose requestParameters.role is an admin role. Confirm no new users, keys, or functions appeared in the role's CloudTrail. Require MFA for the human owner of the pipeline user.",
             grade: "OPTIMAL",
             scoreDelta: 25,
             meterDelta: -16,
             reasoning:
-              "Recovery is the constraint, not a bigger role. iam:PassedToService stops the same role being passed to EC2 or Glue later. A CloudTrail-driven EventBridge rule is the detective control GuardDuty did not give you. MFA would not have stopped an already-stolen access key, but it removes the console path seen here.",
+              "Recovery is the constraint, not a bigger role. iam:PassedToService stops the same role being passed to EC2 or Glue later. A CloudTrail-driven EventBridge rule is the detective control GuardDuty did not give you. It has to match the Lambda event, because PassRole is a permission and is never logged as an event. MFA would not have stopped an already-stolen access key, but it removes the console path seen here.",
           },
           {
             id: "b",
@@ -283,7 +271,7 @@ Gap        API calls made by role/lambda-admin-exec during the invoke are not in
     takeaways: [
       "iam:PassRole plus a service that assumes the role is privilege escalation when the passed role is stronger than the caller.",
       "Constrain PassRole with the role ARN and iam:PassedToService. The role trust policy is not a substitute.",
-      "Allowed API sequences often produce no GuardDuty finding. Alert on the CloudTrail event itself.",
+      "Allowed API sequences often produce no GuardDuty finding. Alert on the CloudTrail event that carries the passed role, such as CreateFunction. PassRole itself is not logged.",
       "Investigate the assumed execution role, not only the IAM user that called Invoke. Deactivate keys and deny the identity; do not delete the trail.",
     ],
   },
@@ -301,7 +289,7 @@ Gap        API calls made by role/lambda-admin-exec during the invoke are not in
         id: "cloudtrail",
         label: "CloudTrail Logs",
         content: `{
-  "source": "Organization trail copy still arriving in log-archive account 444455556666 until StopLogging",
+  "source": "Surviving copy from a second account trail that delivers to log-archive account 444455556666. account-trail-prod itself delivered nothing after StopLogging.",
   "Records": [
     {
       "eventTime": "2026-04-12T18:02:11Z",
@@ -378,7 +366,7 @@ Gap        API calls made by role/lambda-admin-exec during the invoke are not in
   "guardDutyFindings": [
     {
       "type": "Stealth:IAMUser/CloudTrailLoggingDisabled",
-      "severity": 8,
+      "severity": 2,
       "accountId": "111122223333",
       "resource": "account-trail-prod"
     },
@@ -397,7 +385,7 @@ Gap        API calls made by role/lambda-admin-exec during the invoke are not in
     "logFileValidationEnabled": false,
     "kmsKeyId": null
   },
-  "dataEvents": "Enabled for confidential-exports only. Management events cover StopLogging."
+  "dataEvents": "Enabled for confidential-exports and the log bucket only. Management events cover StopLogging."
 }`,
       },
       {
@@ -405,9 +393,9 @@ Gap        API calls made by role/lambda-admin-exec during the invoke are not in
         label: "Timeline",
         content: `17:58Z  data-sync assumed by a principal in 111122223333. Access key is temporary.
 18:02Z  cloudtrail:StopLogging on the account-local trail. GuardDuty emits Stealth:IAMUser/CloudTrailLoggingDisabled.
-18:04Z  Large GetObject calls from 198.51.100.23. Data events exist only until the trail stopped delivering.
+18:04Z  Large GetObject calls from 198.51.100.23. account-trail-prod no longer delivers data events, so these come from the second trail.
 18:11Z  DeleteObject on the log bucket. Versioning is suspended, so those objects are not recoverable from versions.
-18:20Z  No further management events from this account. The org trail does not exist yet, so later API calls may be invisible.
+18:20Z  Still no new events from account-trail-prod, and no org trail exists yet. Event history keeps 90 days of management events but no S3 data events.
 Macie     A weekly job classified payroll/*.csv last month. It is not a real-time block.
 `,
       },
@@ -424,7 +412,7 @@ Macie     A weekly job classified payroll/*.csv last month. It is not a real-tim
             scoreDelta: 25,
             meterDelta: -16,
             reasoning:
-              "Stealth:IAMUser/CloudTrailLoggingDisabled plus an S3 exfil finding is a paired incident, not two tickets. Preservation comes before you re-enable logging, because StartLogging does not restore deleted objects.",
+              "Stealth:IAMUser/CloudTrailLoggingDisabled plus an S3 exfil finding is a paired incident, not two tickets. The stealth finding is Low severity by default, so do not triage by severity alone. Preservation comes before you re-enable logging, because StartLogging does not restore deleted objects.",
           },
           {
             id: "b",
@@ -819,7 +807,7 @@ Macie     A weekly job classified payroll/*.csv last month. It is not a real-tim
         "arn": "arn:aws:iam::111122223333:user/contractor-kms",
         "accountId": "111122223333"
       },
-      "requestParameters": { "keyId": "alias/payments-data", "policyName": "default" }
+      "requestParameters": { "keyId": "arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab", "policyName": "default" }
     },
     {
       "eventTime": "2026-04-14T01:06:40Z",
@@ -910,7 +898,7 @@ Note   This is AWS_KMS key material, not imported material. CancelKeyDeletion is
         choices: [
           {
             id: "a",
-            text: "A customer managed key with AWS_KMS origin is Disabled and PendingDeletion, and the key policy now names only contractor-kms. Ciphertext in S3 is intact. The deletion window closes on 2026-04-21. This is recoverable if an admin can still call CancelKeyDeletion.",
+            text: "A customer managed key with AWS_KMS origin is Disabled and PendingDeletion, and the key policy now names only contractor-kms. Ciphertext in S3 is intact. The deletion window closes on 2026-04-21. This is recoverable if you can still act as a principal the key policy allows to call CancelKeyDeletion.",
             grade: "OPTIMAL",
             scoreDelta: 25,
             meterDelta: -16,
@@ -943,12 +931,12 @@ Note   This is AWS_KMS key material, not imported material. CancelKeyDeletion is
         choices: [
           {
             id: "a",
-            text: "Confirm there is no replica key and no second scheduled deletion. List grants, aliases, and any new keys created by contractor-kms. Check whether imported key material was deleted (it was not: origin is AWS_KMS). Identify a principal that can still administer the key. If the hostile policy removed every admin, use the account root procedure you already control, because root can recover a key in the account.",
+            text: "Confirm there is no replica key and no second scheduled deletion. List grants, aliases, and any new keys created by contractor-kms. Check whether imported key material was deleted (it was not: origin is AWS_KMS). Identify a principal that can still administer the key. Here the hostile policy names only contractor-kms, an IAM user in your own account, so plan to take control of that user. Root is not listed and has no automatic access. If no listed principal were usable, AWS Support would be the recovery path.",
             grade: "OPTIMAL",
             scoreDelta: 25,
             meterDelta: -14,
             reasoning:
-              "Blast radius for KMS is every ciphertext encrypted under that key id, plus grants that might let the attacker keep using a restored key. Root remains the break-glass when the key policy locks every IAM admin out. Do not invent a replica that the evidence says is absent.",
+              "Blast radius for KMS is every ciphertext encrypted under that key id, plus grants that might let the attacker keep using a restored key. A KMS key policy does not give root or any other principal access unless a statement says so. Do not invent a replica that the evidence says is absent.",
           },
           {
             id: "b",
@@ -976,12 +964,12 @@ Note   This is AWS_KMS key material, not imported material. CancelKeyDeletion is
         choices: [
           {
             id: "a",
-            text: "As a principal that still has kms:CancelKeyDeletion (or root, if the key policy locked IAM out), call CancelKeyDeletion, then EnableKey, then PutKeyPolicy from the known-good commit. Deactivate contractor-kms access keys and attach an explicit deny for kms:ScheduleKeyDeletion, kms:DisableKey, and kms:PutKeyPolicy. Do not retire the application grants yet.",
+            text: "Take control of contractor-kms, the only principal the key policy allows: have an IAM admin deactivate its access keys, reset its password, and issue one credential to the responder. As that user, call CancelKeyDeletion, then EnableKey, then PutKeyPolicy from the known-good commit. Then revoke that credential and attach an explicit deny for kms:ScheduleKeyDeletion, kms:DisableKey, and kms:PutKeyPolicy. If the user cannot be used, open an AWS Support case at once. Do not retire the application grants yet.",
             grade: "OPTIMAL",
             scoreDelta: 25,
             meterDelta: -24,
             reasoning:
-              "Order matters. Cancellation stops the clock, EnableKey restores cryptographic use, and the restored key policy removes the attacker's exclusive admin. Denying the user closes the path. Grants for the application are how it decrypts; retiring them during the outage extends the outage.",
+              "Order matters. Denying the user first would lock you out of the key as well. Cancellation stops the clock, EnableKey restores cryptographic use, and the restored key policy removes the attacker's exclusive admin. Denying the user closes the path. Grants for the application are how it decrypts; retiring them during the outage extends the outage.",
           },
           {
             id: "b",
@@ -999,7 +987,7 @@ Note   This is AWS_KMS key material, not imported material. CancelKeyDeletion is
             scoreDelta: 12,
             meterDelta: -6,
             reasoning:
-              "EnableKey may restore decrypt until the deletion date, but the key is still scheduled to die and the attacker remains the only key administrator.",
+              "EnableKey fails with KMSInvalidStateException while the key is pending deletion, so decrypt stays down. The key is still scheduled to die and the attacker remains the only key administrator.",
           },
         ],
       },
@@ -1040,7 +1028,7 @@ Note   This is AWS_KMS key material, not imported material. CancelKeyDeletion is
     takeaways: [
       "ScheduleKeyDeletion of a customer managed key has a 7 to 30 day window. CancelKeyDeletion during that window. Do not point the alias at a new empty key.",
       "DisableKey causes an immediate outage. Deletion of imported key material is a different, immediate event. Check key origin before you choose a recovery.",
-      "If PutKeyPolicy removes every IAM admin, account root can still recover the key in that account. Use a prepared break-glass path.",
+      "Root has no automatic access to a KMS key. If PutKeyPolicy removes every principal you control, AWS Support is the recovery path, so keep the account-root statement in the key policy.",
       "Prevent recurrence with a key policy split between admins and users, an SCP deny on destructive KMS APIs, and an EventBridge rule. Rotation is not a backup.",
     ],
   },
@@ -1329,7 +1317,7 @@ Note   This is AWS_KMS key material, not imported material. CancelKeyDeletion is
     domainId: "logging-monitoring",
     services: ["CloudTrail", "GuardDuty", "IAM", "STS", "Organizations"],
     summary:
-      "An assumed automation role stopped an account trail and deleted the GuardDuty detector in the unused ap-southeast-2 region, then created a global IAM backdoor user and access key. The organization trail in account 444455556666 retained the events.",
+      "An assumed automation role stopped an account trail and deleted the GuardDuty detector in the unused ap-southeast-2 region, then created a global IAM backdoor user and access key. The organization trail's log archive in account 444455556666 retained the events.",
     initialMeter: 92,
     tabs: [
       {
@@ -1427,7 +1415,7 @@ Note   This is AWS_KMS key material, not imported material. CancelKeyDeletion is
   "organizationControls": {
     "trailAdminAccount": "444455556666",
     "scpDenyTampering": "missing",
-    "guardDutyDelegatedAdministrator": "444455556666"
+    "guardDutyDelegatedAdministrator": "444455556666, but never designated in ap-southeast-2"
   }
 }`,
       },
@@ -1448,15 +1436,15 @@ Note   This is AWS_KMS key material, not imported material. CancelKeyDeletion is
   },
   "organizationTrail": {
     "name": "security-org-trail",
-    "ownerAccount": "444455556666",
+    "ownerAccount": "999900001111 (Organizations management account)",
     "multiRegion": true,
     "includeGlobalServiceEvents": true,
     "isLogging": true,
-    "destination": "s3://org-log-archive-444455556666/AWSLogs/111122223333/"
+    "destination": "s3://org-log-archive-444455556666/AWSLogs/o-a1b2c3d4e5/111122223333/"
   },
   "guardDuty": {
     "memberDetectorInApSoutheast2": "deleted",
-    "delegatedAdminStatus": "member detector missing",
+    "delegatedAdminStatus": "Region never enrolled; the detector was standalone, so a local role could delete it",
     "findingExportBucket": "s3://guardduty-findings-444455556666"
   },
   "regionalActivity": "The CLI profile selected ap-southeast-2 for regional APIs. IAM creation events remain global-service events and are recorded in us-east-1 by CloudTrail."
@@ -1471,7 +1459,7 @@ Note   This is AWS_KMS key material, not imported material. CancelKeyDeletion is
 11:06:03Z  CreateAccessKey returns a new long-lived key once. The organization trail records metadata, not a usable secret value.
 11:07:12Z  AdministratorAccess is attached to backup-auditor.
 11:09:27Z  The key calls the EC2 regional endpoint in ap-southeast-2. This proves use of the global credential in that region, not a regional IAM user.
-11:12:00Z  The delegated security account notices that the regional GuardDuty detector is absent.
+11:12:00Z  The security account's regional inventory notices that the GuardDuty detector is absent.
 `,
       },
     ],
@@ -1612,7 +1600,7 @@ Note   This is AWS_KMS key material, not imported material. CancelKeyDeletion is
     takeaways: [
       "Correlate StopLogging or DeleteDetector with IAM persistence APIs; defense impairment is often the first part of a larger sequence.",
       "IAM users and access keys are global to an AWS account. Regional endpoints and CloudTrail records show where activity occurred, not a regional IAM identity.",
-      "DeleteDetector removes the regional GuardDuty detector. Recovery uses CreateDetector and delegated-admin configuration, not UpdateDetector on a missing detector.",
+      "DeleteDetector removes the regional GuardDuty detector. Recovery uses CreateDetector and delegated-admin configuration, not UpdateDetector on a missing detector. Designate the administrator in every Region, because a member managed through Organizations cannot disable its own detector.",
       "A multi-region organization trail delivered to a separate log-archive account can preserve events after a member trail is stopped.",
       "Deactivate a backdoor key and deny compromised role sessions before cleanup; preserve principal, policy, and finding metadata for the investigation.",
     ],
@@ -2561,9 +2549,9 @@ Unknown  A recipient can copy a shared snapshot into its account. Removing the s
     },
     {
       "eventTime": "2026-04-20T08:08:11Z",
-      "eventSource": "bedrock-runtime.amazonaws.com",
+      "eventSource": "bedrock.amazonaws.com",
       "eventName": "InvokeModel",
-      "eventCategory": "Data",
+      "eventCategory": "Management",
       "awsRegion": "us-east-1",
       "sourceIPAddress": "192.0.2.88",
       "userIdentity": {
@@ -2688,7 +2676,7 @@ Pending  The IAM role's Revoke sessions action has not yet been used, and the Id
         choices: [
           {
             id: "a",
-            text: "Correlate the same ASIA access key and role session across the initial SAML event and later Lambda, Bedrock, and EC2 calls. Validate the source-IP change, new regions and services, GPU scale, IdP cookie-theft alert, and subject baseline. Preserve CloudTrail data events and model invocation logs under their approved data-handling rules.",
+            text: "Correlate the same ASIA access key and role session across the initial SAML event and later Lambda, Bedrock, and EC2 calls. Validate the source-IP change, new regions and services, GPU scale, IdP cookie-theft alert, and subject baseline. Preserve CloudTrail management and data events and model invocation logs under their approved data-handling rules.",
             grade: "OPTIMAL",
             scoreDelta: 25,
             meterDelta: -19,
@@ -2721,7 +2709,7 @@ Pending  The IAM role's Revoke sessions action has not yet been used, and the Id
         choices: [
           {
             id: "a",
-            text: "Search every region for the access key ID, assumed-role ARN, session issuer, and subject from token issuance through containment. Review Lambda input/output logs, Bedrock invocation metadata and protected content logs, EC2 RunInstances, PassRole, instance user data without executing it, network egress, and any downstream calls made by ML-GPU-Worker. Check the IdP for additional assertions and sessions for the subject.",
+            text: "Search every region for the access key ID, assumed-role ARN, session issuer, and subject from token issuance through containment. Review Lambda input/output logs, Bedrock invocation metadata and protected content logs, EC2 RunInstances and the instance profile it passed, instance user data without executing it, network egress, and any downstream calls made by ML-GPU-Worker. Check the IdP for additional assertions and sessions for the subject.",
             grade: "OPTIMAL",
             scoreDelta: 25,
             meterDelta: -18,

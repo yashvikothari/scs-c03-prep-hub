@@ -194,7 +194,7 @@ resource "aws_organizations_policy" "only_leave" {
         choices: [
           {
             id: "a",
-            text: "Create a security tooling account and a log-archive account. From the management account, register the tooling account as delegated admin for GuardDuty, Security Hub, and Config. Turn on organization auto-enable, including new accounts. Create an organization trail to an Object Lock bucket in log-archive. Attach an SCP that denies disabling those services in member accounts. Remove the bastion from the management account.",
+            text: "Create a security tooling account and a log-archive account. From the management account, register the tooling account as delegated admin for GuardDuty, Security Hub, and Config. Turn on organization auto-enable for GuardDuty and Security Hub, including new accounts, and deploy Config recorders to every account with Systems Manager Quick Setup. Create an organization trail to an Object Lock bucket in log-archive. Attach an SCP that denies disabling those services in member accounts. Remove the bastion from the management account.",
             grade: "OPTIMAL",
             scoreDelta: 25,
             meterDelta: 22,
@@ -279,7 +279,7 @@ resource "aws_organizations_policy" "only_leave" {
   description              = "payments snapshots"
   key_usage                = "ENCRYPT_DECRYPT"
   customer_master_key_spec = "SYMMETRIC_DEFAULT"
-  # origin becomes EXTERNAL after import
+  # creates AWS_KMS origin, which is immutable; this key cannot take imported material
   deletion_window_in_days  = 7
 }
 
@@ -1113,7 +1113,7 @@ IAM Identity Center in management account 111122223333
 Workload account 444455556666
   Permission set: AdministratorAccess plus conditional ABAC policy
   Session tags: Department=analytics; Project is absent
-  S3 object and DynamoDB table tags: Project=phoenix
+  S3 bucket (ABAC enabled) and DynamoDB table tags: Project=phoenix
 
 A supported analytics application also has trusted identity propagation enabled.
 That passes workforce identity context to supported downstream services; it does
@@ -1483,7 +1483,7 @@ Recovery assumption: promote/use the replica and keep the same permissions. That
             scoreDelta: 12,
             meterDelta: 3,
             reasoning:
-              "KMS grant constraints support encryption-context equality or subset constraints, not kms:ViaService. A regional key or identity policy must carry ViaService, and the replica still needs its own policy or grant.",
+              "KMS grant constraints support an encryption-context match or subset and a source ARN, not kms:ViaService. A regional key or identity policy must carry ViaService, and the replica still needs its own policy or grant.",
           },
         ],
       },
@@ -1558,7 +1558,7 @@ Recovery assumption: promote/use the replica and keep the same permissions. That
       "Multi-Region KMS primary and replica keys share key material and key ID, but their key policies, grants, aliases, tags, and enabled states are independent.",
       "A key-policy statement for the owning account root enables that account to delegate through IAM policies. It is not the same as granting every identity unrestricted key use.",
       "Cross-account KMS access requires authorization on the key side, through a key policy or grant, and an identity-policy Allow in the caller's account.",
-      "Use kms:ViaService in a key or identity policy to require a regional AWS service path. Grant constraints support encryption-context controls, not arbitrary ViaService conditions.",
+      "Use kms:ViaService in a key or identity policy to require a regional AWS service path. Grant constraints support encryption-context and source-ARN controls, not arbitrary ViaService conditions.",
       "Choose CloudHSM when an explicit requirement needs dedicated HSM control or custom cryptography. It is not a drop-in replacement for KMS-integrated S3 encryption, and KMS custom key stores do not support Multi-Region keys.",
     ],
   },
@@ -1569,7 +1569,7 @@ Recovery assumption: promote/use the replica and keep the same permissions. That
     domainId: "infrastructure",
     services: ["ACM", "ACM Private CA", "ALB", "NLB", "EventBridge", "CloudWatch"],
     summary:
-      "A partner HTTPS API uses an NLB TLS listener with an imported server certificate and cleartext targets. The team assumes the listener validates client certificates from ACM Private CA, but NLB TLS listeners do not provide the ALB mutual TLS feature. The imported certificate expires in twelve days and has no reimport automation.",
+      "A partner HTTPS API uses an NLB TLS listener with an imported server certificate and cleartext targets. The team assumes the listener validates client certificates from ACM Private CA, but mutual TLS was never configured on it. The imported certificate expires in twelve days and has no reimport automation.",
     initialMeter: 29,
     tabs: [
       {
@@ -1602,7 +1602,7 @@ resource "aws_lb_listener" "tls" {
   }
 }
 
-# No ALB trust store or mutual_authentication configuration exists.
+# No trust store or mutual_authentication configuration exists.
 # Targets listen on cleartext TCP/8080.
 # The listener certificate was imported; ACM did not issue it.
 `,
@@ -1630,7 +1630,7 @@ resource "aws_lb_listener" "tls" {
     "Resource": "*",
     "Condition": "NONE; template and CA are unrestricted"
   },
-  "loadBalancerAssumption": "The NLB TLS listener requests and validates a client certificate. This is false."
+  "loadBalancerAssumption": "The NLB TLS listener requests and validates a client certificate. This is false: mutual authentication is not configured."
 }`,
       },
       {
@@ -1644,7 +1644,7 @@ resource "aws_lb_listener" "tls" {
 NLB TLS listener :443 in account 444455556666
   imported ACM server certificate, expires in 12 days
   terminates server-side TLS
-  does not implement ALB mutual TLS verification
+  no mutual authentication configured, no trust store attached
        |
        | cleartext TCP
        v
@@ -1666,7 +1666,7 @@ Certificate operations
     {
       "id": "TLS-MTLS-01",
       "severity": "CRITICAL",
-      "detail": "The NLB TLS listener authenticates the server to the client but does not provide client-certificate mutual TLS validation. A client without the private-CA certificate reaches the target."
+      "detail": "The NLB TLS listener authenticates the server to the client but has no mutual TLS configuration or trust store. A client without the private-CA certificate reaches the target."
     },
     {
       "id": "TLS-E2E-02",
@@ -1694,12 +1694,12 @@ Certificate operations
         choices: [
           {
             id: "a",
-            text: "The NLB TLS listener terminates server-side TLS but does not perform the ALB mutual TLS client-verification workflow. It then sends cleartext to port 8080. ACM stores the imported certificate but will not renew it, so expiry also threatens availability.",
+            text: "The NLB TLS listener terminates server-side TLS but does not verify clients, because mutual TLS and a trust store are not configured. It then sends cleartext to port 8080. ACM stores the imported certificate but will not renew it, so expiry also threatens availability.",
             grade: "OPTIMAL",
             scoreDelta: 25,
             meterDelta: 19,
             reasoning:
-              "NLB TLS termination and ALB mutual TLS are different features. Encryption ends at the listener in this target configuration. ACM managed renewal applies to eligible ACM-issued certificates, not certificates imported from an external CA.",
+              "TLS termination and mutual TLS are separate settings. A listener verifies clients only when verify mode and a trust store are configured. Encryption ends at the listener in this target configuration. ACM managed renewal applies to eligible ACM-issued certificates, not certificates imported from an external CA.",
           },
           {
             id: "b",
@@ -1708,7 +1708,7 @@ Certificate operations
             scoreDelta: 4,
             meterDelta: -11,
             reasoning:
-              "The listener certificate proves server identity. It does not turn on client authentication or create a trust relationship with a private CA. NLB TLS listeners do not expose the ALB mTLS verify mode and trust store.",
+              "The listener certificate proves server identity. It does not turn on client authentication or create a trust relationship with a private CA. Client verification needs mutual TLS verify mode and a trust store on the listener.",
           },
           {
             id: "c",
@@ -1727,12 +1727,12 @@ Certificate operations
         choices: [
           {
             id: "a",
-            text: "For HTTP routing with load-balancer client-certificate verification, an ALB HTTPS listener can use mutual TLS verify mode with a trust store and optional CRLs. An NLB TLS listener does not provide that verification. If a layer-4 application must keep NLB, use a TCP listener to pass TLS through and make each target complete and validate the mTLS handshake.",
+            text: "Both can verify client certificates at the load balancer with verify mode, a trust store, and optional CRLs. An ALB HTTPS listener adds HTTP routing and a passthrough mode that forwards the certificate to targets. An NLB TLS listener supports verify mode only. If the targets must complete the mTLS handshake themselves, use an NLB TCP listener to pass TLS through.",
             grade: "OPTIMAL",
             scoreDelta: 25,
             meterDelta: 18,
             reasoning:
-              "ALB understands HTTP and can validate a presented chain against its configured trust store. NLB can preserve a layer-4 flow, but mTLS then belongs at the target when TLS is passed through. Choosing TLS termination on NLB specifically removes that target-side handshake.",
+              "Either load balancer can validate a presented chain against its configured trust store, so the choice turns on HTTP features. ALB understands HTTP. NLB with a TCP listener preserves the layer-4 flow, and mTLS then belongs at the target. Terminating TLS on the NLB removes that target-side handshake.",
           },
           {
             id: "b",
@@ -1750,7 +1750,7 @@ Certificate operations
             scoreDelta: 12,
             meterDelta: 7,
             reasoning:
-              "TLS to targets would encrypt the backend hop, but it does not add client-certificate validation at the NLB. The client-authentication requirement remains open.",
+              "TLS to targets would encrypt the backend hop, but it does not turn on mutual TLS verify mode at the NLB listener. The client-authentication requirement remains open.",
           },
         ],
       },
@@ -1760,12 +1760,12 @@ Certificate operations
         choices: [
           {
             id: "a",
-            text: "Because this is HTTP, use an ALB HTTPS listener in mutual TLS verify mode with an ELB trust store containing the approved private-CA chain and revocation list. Forward to an HTTPS target group on port 8443 and restrict target security groups to the ALB. Use an eligible ACM-issued certificate for managed renewal when policy permits; otherwise monitor the imported certificate and automate external renewal plus ImportCertificate reimport to the existing ARN. Restrict the issuer role to the client CA and approved end-entity template.",
+            text: "Because this is an HTTP API, use an ALB HTTPS listener in mutual TLS verify mode with an ELB trust store containing the approved private-CA chain and revocation list. Forward to an HTTPS target group on port 8443 and restrict target security groups to the ALB. Use an eligible ACM-issued certificate for managed renewal when policy permits; otherwise monitor the imported certificate and automate external renewal plus ImportCertificate reimport to the existing ARN. Restrict the issuer role to the client CA and approved end-entity template.",
             grade: "OPTIMAL",
             scoreDelta: 25,
             meterDelta: 24,
             reasoning:
-              "The ALB performs client-chain verification and starts a new encrypted connection to the target. Reimporting renewed material to the same ACM ARN preserves the listener association. ACM-issued eligible certificates use managed renewal, while imported certificates always retain an external lifecycle. Narrow PCA permissions constrain certificate purpose.",
+              "The ALB performs client-chain verification and starts a new encrypted connection to the target. Verify mode on the NLB would also authenticate clients, but without HTTP routing. Reimporting renewed material to the same ACM ARN preserves the listener association. ACM-issued eligible certificates use managed renewal, while imported certificates always retain an external lifecycle. Narrow PCA permissions constrain certificate purpose.",
           },
           {
             id: "b",
@@ -1774,7 +1774,7 @@ Certificate operations
             scoreDelta: 4,
             meterDelta: -12,
             reasoning:
-              "The current NLB does not authenticate or generate a trusted client-certificate header. A caller-supplied identity header is forgeable, and removing expiry monitoring makes the imported-certificate outage more likely.",
+              "The current NLB listener does not authenticate clients or generate a trusted client-certificate header. A caller-supplied identity header is forgeable, and removing expiry monitoring makes the imported-certificate outage more likely.",
           },
           {
             id: "c",
@@ -1823,7 +1823,7 @@ Certificate operations
     ],
     takeaways: [
       "ALB HTTPS listeners support mutual TLS verify and passthrough modes. Verify mode uses a configured trust store to authenticate client certificate chains.",
-      "An NLB TLS listener can terminate server-side TLS but does not provide ALB mutual TLS validation. For mTLS through NLB, use TCP pass-through and terminate the handshake on the targets.",
+      "An NLB TLS listener supports mutual TLS in verify mode only, and only when you attach a trust store. To complete the mTLS handshake on the targets instead, use a TCP listener and pass TLS through.",
       "End-to-end encryption requires an HTTPS or TLS target connection after load-balancer termination. ALB encrypts HTTPS target traffic but does not validate target certificates, so strict backend identity needs an additional design control.",
       "Eligible ACM-issued certificates can use ACM managed renewal. Imported certificates must be renewed externally and reimported; reimporting to the existing ARN avoids changing listener associations.",
       "Constrain acm-pca:IssueCertificate to the intended CA and certificate template, and test revocation as well as the happy-path client certificate.",
@@ -2325,7 +2325,7 @@ Macie has no organization inventory, discovery profile, or classification result
         choices: [
           {
             id: "a",
-            text: "Designate the security-tooling account as Macie administrator from Organizations, associate existing members, enable automatic enrollment for new accounts, and enable automated sensitive data discovery in required regions. Use targeted sensitive-data discovery jobs for high-risk buckets that need deterministic scope beyond automated sampling, and permit the Macie service-linked role to use only required KMS keys. Make research-shared a VPC-only access point, replace its external principal with approved organization roles and least-privilege object actions, tighten vpce-0abc to approved S3 resources, and add a bucket or access-point explicit Deny when aws:PrincipalOrgID is not o-a1b2c3d4e5 while exempting legitimate AWS service principals with aws:PrincipalIsAWSService.",
+            text: "Designate the security-tooling account as Macie administrator from Organizations, associate existing members, enable automatic enrollment for new accounts, and enable automated sensitive data discovery in required regions. Use targeted sensitive-data discovery jobs for high-risk buckets that need deterministic scope beyond automated sampling, and permit the Macie service-linked role to use only required KMS keys. Replace research-shared with a new VPC-only access point, because network origin is fixed at creation. Replace its external principal with approved organization roles and least-privilege object actions, tighten vpce-0abc to approved S3 resources, and add a bucket or access-point explicit Deny when aws:PrincipalOrgID is not o-a1b2c3d4e5 while exempting legitimate AWS service principals with aws:PrincipalIsAWSService.",
             grade: "OPTIMAL",
             scoreDelta: 25,
             meterDelta: 25,

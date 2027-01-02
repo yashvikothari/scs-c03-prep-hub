@@ -47,7 +47,7 @@ The expanded scenario bank covers EKS IRSA compromise, CloudTrail and GuardDuty 
 
 ### MCQ and exam simulator
 
-- **90 exam-level questions**, including Choose TWO and Choose THREE items
+- **98 exam-level questions**, including Choose TWO and Choose THREE items
 - Study mode with rationale for the correct answer and every distractor
 - Configurable timed sets with navigation and Flag for Review
 - Dedicated **Full SCS-C03 Mock Exam** mode
@@ -77,9 +77,9 @@ The scaled score is an estimate: `100 + (raw accuracy × 900)`. AWS uses equatin
 
 The lab has three tabs:
 
-- **22 JSON policy labs** for IAM policies, SCPs, boundaries, KMS key policies, resource-based policies, role trust policies, STS session policies, and VPC endpoint policies
+- **26 JSON policy labs** for IAM policies, SCPs, boundaries, KMS key policies, resource-based policies, role trust policies, STS session policies, and VPC endpoint policies
   - Policy-layer attribution mode: pick the final decision (or broken line) and the policy layer that decided it, with feedback on both
-- **15 exam-trap comparisons** for high-confusion service and policy pairs
+- **18 exam-trap comparisons** for high-confusion service and policy pairs
 - **10 log-forensics drills** covering:
   - VPC Flow Logs
   - CloudTrail events
@@ -120,10 +120,10 @@ src/
     incidents.ts    10 SOC scenarios
     audits.ts       10 audit scenarios
     flashcards.ts   90 scenario cards
-    mcqs.ts         90 exam questions
-    policyLabs.ts   22 policy evaluation labs
+    mcqs.ts         98 exam questions
+    policyLabs.ts   26 policy evaluation labs
     policyLabs.matrix.json  Expected answer and decisive layer per lab
-    examTraps.ts    15 comparison drills
+    examTraps.ts    18 comparison drills
     logForensics.ts 10 raw-log drills
   lib/              Formatting, readiness, mock-exam weighting
   pages/            Route-level modules
@@ -149,15 +149,21 @@ npm run build
 npm run preview
 ```
 
-`npm run build` verifies the policy labs and runs strict TypeScript checking before creating `dist/`.
+`npm run build` runs `verify:all` and strict TypeScript checking before creating `dist/`.
 
-To run only the policy lab check:
+To run only the data checks:
 
 ```bash
-npm run verify:policy-labs
+npm run verify:all
 ```
 
-It compares every lab in `src/data/policyLabs.ts` with `src/data/policyLabs.matrix.json` and fails on missing or duplicate IDs, changed answers or decisive layers, and lost edge-case coverage.
+It validates every file in `src/data/` and fails on:
+
+- duplicate IDs within or across collections
+- missing or empty required fields, and answer keys that do not match their options
+- domain IDs that are not in `src/types/content.ts`, or too few questions in a domain for the weighted mock exam
+- real-looking AWS keys, private keys, or public IP addresses outside the documentation ranges
+- policy labs that do not match `src/data/policyLabs.matrix.json` (also available alone as `npm run verify:policy-labs`)
 
 ## Deploy
 
@@ -180,7 +186,7 @@ All study content is decoupled from the UI inside `src/data/` (`incidents.ts`, `
 **Contribution rules:**
 1. Keep content PRs scoped strictly to `src/data/` unless fixing a confirmed UI bug.
 2. Use synthetic data only (fake AWS account IDs like `111122223333`, RFC 5737 test IPs, or RFC 1918 VPC CIDRs). Never submit real credentials or real AWS exam dumps.
-3. Verify `npm run build` passes with zero TypeScript errors before opening a PR.
+3. Verify `npm run verify:all` and `npm run build` pass with zero errors before opening a PR.
 4. **Review cadence:** I am actively preparing for the SCS-C03 exam, so PRs, edge-case fixes, and feature requests are reviewed in weekend batches.
 
 ## Disclaimer
@@ -192,7 +198,7 @@ All AWS account IDs, IP addresses, logs, and resource policies in this repositor
 
 All learning content lives in `src/data/` and implements interfaces from `src/types/content.ts`. Add new content records to the relevant data file; page components do not contain question or scenario text.
 
-When you add or change a policy lab, set its `decisiveLayer`, update the matching row in `src/data/policyLabs.matrix.json`, and run `npm run verify:policy-labs`.
+When you add or change a policy lab, set its `decisiveLayer` and update the matching row in `src/data/policyLabs.matrix.json`. Run `npm run verify:all` after any content change.
 
 For a simulator scenario, keep four inspector tabs, four decision stages, one OPTIMAL/PARTIAL/RISKY choice set per stage, and detailed takeaways. Use fictitious account IDs and credentials. Public IP examples should use RFC 5737 ranges; private VPC topology can use RFC 1918 addresses.
 

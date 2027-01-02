@@ -540,9 +540,9 @@ export const mcqs: Mcq[] = [
     options: [
       {
         id: "A",
-        text: "An sts:ExternalId condition that the vendor must pass, kept secret from the vendor's other customers.",
+        text: "An sts:ExternalId condition with a value the vendor generates uniquely for you and passes on every AssumeRole call.",
         rationale:
-          "External ID is the confused-deputy control for cross-account AssumeRole. The vendor sends it and your trust policy requires it.",
+          "External ID is the confused-deputy control for cross-account AssumeRole. The vendor sends it and your trust policy requires it. It works because it is unique to each customer; AWS does not treat it as a secret.",
       },
       {
         id: "B",
@@ -980,7 +980,7 @@ export const mcqs: Mcq[] = [
         id: "E",
         text: "Shorten MaxSessionDuration to 15 minutes and wait for all previously issued sessions to adopt the new duration.",
         rationale:
-          "Changing MaxSessionDuration affects later AssumeRole requests; it does not shorten credentials that STS already issued. Waiting leaves the observed production changes uncontained.",
+          "Changing MaxSessionDuration affects later AssumeRole requests; it does not shorten credentials that STS already issued. The setting also cannot go below one hour. Waiting leaves the observed production changes uncontained.",
       },
     ],
     correct: ["A", "C"],
@@ -1418,7 +1418,7 @@ export const mcqs: Mcq[] = [
         id: "A",
         text: "From the CloudTrail delegated administrator, create and manage an organization CloudTrail Lake event data store that is owned by the Organizations management account, select the required events, and set the retention period.",
         rationale:
-          "CloudTrail Lake provides managed ingestion, normalized storage, SQL queries, and retention for organization events. Delegated administration avoids routine management-account access, while the organization event data store remains owned by the management account and scoped selectors balance audit coverage and cost.",
+          "CloudTrail Lake provides managed ingestion, normalized storage, SQL queries, and retention for organization events. Delegated administration avoids routine management-account access, while the organization event data store remains owned by the management account and scoped selectors balance audit coverage and cost. Lake closed to new customers on May 31, 2026, so this fits organizations that already use it; AWS points new customers to CloudWatch.",
       },
       {
         id: "B",
@@ -1496,7 +1496,7 @@ export const mcqs: Mcq[] = [
         id: "B",
         text: "Use AWS Security Hub CSPM controls and standards for the centralized security-posture assessment requirement.",
         rationale:
-          "Security Hub CSPM evaluates enabled controls and consolidates their findings across enrolled accounts and Regions. Delegated administration and central configuration reduce operating overhead while preserving account-level remediation ownership.",
+          "Security Hub CSPM evaluates enabled controls and consolidates their findings across enrolled accounts and Regions. Delegated administration and organization-wide declarative policies reduce operating overhead while preserving account-level remediation ownership.",
       },
       {
         id: "C",
@@ -1565,7 +1565,7 @@ export const mcqs: Mcq[] = [
     id: "MCQ-42",
     domainId: "logging-monitoring",
     officialDomainId: "detection",
-    services: ["CloudWatch Logs", "Kinesis Data Firehose", "S3"],
+    services: ["CloudWatch Logs", "Data Firehose", "S3"],
     select: 2,
     prompt:
       "Application log groups in 80 member accounts must stream to a security account within minutes and then enter a seven-year, write-once archive. Member administrators may manage their own application log groups, but they must not be able to overwrite the central copy. Which TWO design elements meet these requirements? (Choose TWO.)",
@@ -1578,7 +1578,7 @@ export const mcqs: Mcq[] = [
       },
       {
         id: "B",
-        text: "Deliver the centralized stream through Kinesis Data Firehose to an S3 bucket with versioning and Object Lock compliance-mode retention administered only by the security account.",
+        text: "Deliver the centralized stream through Amazon Data Firehose to an S3 bucket with versioning and Object Lock compliance-mode retention administered only by the security account.",
         rationale:
           "Firehose provides managed buffering and delivery, while compliance-mode Object Lock enforces the seven-year write-once requirement even against ordinary administrators. Separate ownership prevents member accounts from deleting the authoritative copy and keeps archival operations low maintenance.",
       },
@@ -2817,7 +2817,7 @@ export const mcqs: Mcq[] = [
         id: "C",
         text: "Enabling Bucket Keys retroactively rewrites every existing object and removes all prior KMS data keys at no request cost.",
         rationale:
-          "The setting does not automatically re-encrypt existing objects; they use a Bucket Key only after a copy or rewrite under the enabled configuration. A bulk rewrite also has request and processing cost.",
+          "The setting does not automatically re-encrypt existing objects; they use a Bucket Key only after a copy, a rewrite, or an UpdateObjectEncryption call that enables it. Each bulk option also has request cost.",
       },
       {
         id: "D",
@@ -2883,7 +2883,7 @@ export const mcqs: Mcq[] = [
         id: "A",
         text: "Use an inventory-driven S3 Batch Operations copy job to copy each existing object onto itself with SSE-KMS headers, after testing key permissions, throughput, versioning impact, and request cost.",
         rationale:
-          "Default encryption affects new writes and does not retroactively re-encrypt stored objects. A controlled copy rewrites each object under the KMS key; inventory, staged testing, and cost planning make the large compliance migration measurable and operationally safe.",
+          "Default encryption affects new writes and does not retroactively re-encrypt stored objects. A controlled copy rewrites each object under the KMS key; inventory, staged testing, and cost planning make the large compliance migration measurable and operationally safe. S3 Batch Operations can also run UpdateObjectEncryption, which moves SSE-S3 objects to SSE-KMS without copying the data.",
       },
       {
         id: "B",
@@ -2895,7 +2895,7 @@ export const mcqs: Mcq[] = [
         id: "C",
         text: "Move a KMS alias to the bucket ARN so every existing SSE-S3 data key becomes a KMS ciphertext.",
         rationale:
-          "Aliases point to KMS keys, not buckets, and cannot transform encryption metadata or object ciphertext. Existing objects require a rewrite.",
+          "Aliases point to KMS keys, not buckets, and cannot transform encryption metadata or object ciphertext. Existing objects need an UpdateObjectEncryption call or a copy.",
       },
       {
         id: "D",
@@ -3310,7 +3310,7 @@ export const mcqs: Mcq[] = [
         id: "A",
         text: "AWS Audit Manager with an assessment based on the required framework and delegated evidence-review roles.",
         rationale:
-          "Audit Manager maps automated and manual evidence to framework controls, supports control-owner review, and produces assessment reports. Delegated review roles preserve separation of duties and reduce recurring evidence-collection overhead without granting auditors workload administration.",
+          "Audit Manager maps automated and manual evidence to framework controls, supports control-owner review, and produces assessment reports. Delegated review roles preserve separation of duties and reduce recurring evidence-collection overhead without granting auditors workload administration. Audit Manager closed to new customers on April 30, 2026, so this fits accounts that already use it; AWS points new customers to AWS Config conformance packs.",
       },
       {
         id: "B",
@@ -3466,13 +3466,13 @@ export const mcqs: Mcq[] = [
         id: "B",
         text: "Create a customer managed key in the bucket account, allow cloudfront.amazonaws.com to call kms:Decrypt with the distribution's AWS:SourceArn in its key policy, set it as the bucket default, and copy the existing objects so they are re-encrypted under it.",
         rationale:
-          "A customer managed key has a policy you control, so it can authorize this one distribution. The default setting affects new objects only, which is why existing objects must be rewritten. The bucket stays private and KMS encryption is kept.",
+          "A customer managed key has a policy you control, so it can authorize this one distribution. The default setting affects new objects only, which is why existing objects must be moved to the new key. A copy does that, and so does UpdateObjectEncryption. The bucket stays private and KMS encryption is kept.",
       },
       {
         id: "C",
         text: "Create a customer managed key, set it as the bucket default, and rely on the key policy's account-root statement to authorize CloudFront for new and existing objects.",
         rationale:
-          "This fails twice. The root statement delegates to IAM principals in the key account, not to the CloudFront service principal, and existing objects stay encrypted under aws/s3 until they are rewritten.",
+          "This fails twice. The root statement delegates to IAM principals in the key account, not to the CloudFront service principal, and existing objects stay encrypted under aws/s3 until you copy them or call UpdateObjectEncryption.",
       },
       {
         id: "D",

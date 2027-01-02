@@ -197,7 +197,7 @@ export const logForensics: LogForensicsDrill[] = [
           }
         }
       },
-      "requestParameters": { "name": "org-security-trail" },
+      "requestParameters": { "name": "member-security-trail" },
       "responseElements": null,
       "requestID": "11111111-aaaa-4444-8888-111111111111",
       "managementEvent": true
@@ -310,7 +310,7 @@ export const logForensics: LogForensicsDrill[] = [
     rootCause:
       "A non-MFA SecurityBreakGlass session from 198.51.100.44 used authorized management APIs for coordinated defense evasion: it stopped the trail and disabled and deleted the regional GuardDuty detector.",
     remediation:
-      "Deny and revoke the compromised role session, preserve the log-archive evidence, and immediately run `aws cloudtrail start-logging --name org-security-trail`. Because the detector was deleted, recreate it with `aws guardduty create-detector --enable --finding-publishing-frequency FIFTEEN_MINUTES --region us-east-1`, then restore organization membership, publishing destinations, and protection plans.",
+      "Deny and revoke the compromised role session, preserve the log-archive evidence, and immediately run `aws cloudtrail start-logging --name member-security-trail`. Because the detector was deleted, recreate it with `aws guardduty create-detector --enable --finding-publishing-frequency FIFTEEN_MINUTES --region us-east-1`, then enroll the account under the GuardDuty delegated administrator and restore publishing destinations and protection plans. A member managed through Organizations cannot disable its own detector.",
     examTip:
       "Correlate CloudTrail activity by role session ARN or principalId, source IP, and time—not requestID. Put organization logs in a separately administered account so StopLogging in a workload account cannot erase already delivered evidence.",
   },
@@ -632,7 +632,7 @@ export const logForensics: LogForensicsDrill[] = [
     difficulty: "INTERMEDIATE",
     prompt:
       "The bucket's normal exports use VPC endpoints, but this server access record has an external remote IP. Determine whether the sensitive object was successfully read and identify the authenticated requester.",
-    log: `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa example-sensitive-bucket [17/Apr/2026:01:22:33 +0000] 192.0.2.84 arn:aws:iam::666677778888:user/legacy-report-export 7F4A9C2D1E6B3A80 REST.GET.OBJECT finance/2026/payroll.csv "GET /finance/2026/payroll.csv HTTP/1.1" 200 - 4832017 4832017 92 88 "-" "aws-cli/2.17.3 md/Botocore#1.35.3" - nG4qSyntheticHostId6sKQp0yXv9rT2mL8aBcDeFgHiJkLmNoPqRsTuVwXyZ0= SigV4 ECDHE-RSA-AES128-GCM-SHA256 AuthHeader example-sensitive-bucket.s3.us-east-1.amazonaws.com TLSv1.3 - -`,
+    log: `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa example-sensitive-bucket [17/Apr/2026:01:22:33 +0000] 192.0.2.84 arn:aws:iam::666677778888:user/legacy-report-export 7F4A9C2D1E6B3A80 REST.GET.OBJECT finance/2026/payroll.csv "GET /finance/2026/payroll.csv HTTP/1.1" 200 - 4832017 4832017 92 88 "-" "aws-cli/2.17.3 md/Botocore#1.35.3" - nG4qSyntheticHostId6sKQp0yXv9rT2mL8aBcDeFgHiJkLmNoPqRsTuVwXyZ0= SigV4 ECDHE-RSA-AES128-GCM-SHA256 AuthHeader example-sensitive-bucket.s3.us-east-1.amazonaws.com TLSv1.2 - -`,
     options: [
       {
         id: "A",
@@ -918,7 +918,7 @@ export const logForensics: LogForensicsDrill[] = [
       {
         field: "content-length",
         value: "24576",
-        meaning: "The client declared a 24 KiB body, larger than the fixed 8 KiB ALB body-inspection limit.",
+        meaning: "The client declared a 24 KiB body, larger than the default 8 KiB ALB body-inspection limit.",
       },
     ],
     rootCause:
@@ -926,7 +926,7 @@ export const logForensics: LogForensicsDrill[] = [
     remediation:
       "Keep the block while validating whether the endpoint legitimately requires large JSON bodies. Retrieve the exact rule configuration and lock token with `aws wafv2 get-web-acl --scope REGIONAL --region us-east-1 --name prod-api --id 11111111-aaaa-4444-8888-111111111111`; if a business exception is required, scope it to the exact path and method rather than broadly excluding SizeRestrictions_BODY, and route large uploads through a safer design such as presigned S3 upload.",
     examTip:
-      "Read top-level terminatingRuleId, terminatingRuleType, and action first, then inspect ruleGroupList for the inner rule. For ALB, AWS WAF body inspection is limited to the first 8 KiB; oversize handling and labels must not be mistaken for full-payload inspection.",
+      "Read top-level terminatingRuleId, terminatingRuleType, and action first, then inspect ruleGroupList for the inner rule. For ALB, AWS WAF inspects the first 8 KiB of the body by default, and you can raise the limit to 64 KiB; oversize handling and labels must not be mistaken for full-payload inspection.",
   },
   {
     id: "LOG-09",

@@ -10,7 +10,7 @@ export const examTraps: ExamTrap[] = [
         points: [
           "Required on every customer managed key. If it does not allow access, IAM cannot add it later.",
           "Best for durable admins and the app roles that use the key every day.",
-          "Edited with PutKeyPolicy. A bad edit can lock IAM out and leave root as the recovery path.",
+          "Edited with PutKeyPolicy. A bad edit can lock out every principal, including root, and leave AWS Support as the recovery path.",
           "Supports conditions such as kms:ViaService and encryption context.",
         ],
       },
@@ -165,7 +165,7 @@ export const examTraps: ExamTrap[] = [
         points: [
           "Layer 4. Can pass TLS through to targets, or terminate TLS with an ACM certificate.",
           "Does not route on HTTP paths and cannot host AWS WAF.",
-          "Gives static addresses and preserves source IP in the pass-through case.",
+          "Gives static addresses. Client IP preservation is a target group attribute whose default depends on target type and protocol, not on TLS pass-through.",
         ],
       },
     ],
@@ -201,7 +201,7 @@ export const examTraps: ExamTrap[] = [
         name: "Origin Access Control",
         points: [
           "Current control for a private S3 origin.",
-          "Bucket policy trusts cloudfront.amazonaws.com with a condition on AWS:SourceArn (and usually SourceAccount).",
+          "Bucket policy trusts cloudfront.amazonaws.com with a condition on AWS:SourceArn for the distribution.",
           "Supports origins that use SSE-KMS, with the key policy allowing the distribution.",
         ],
       },
@@ -372,6 +372,7 @@ export const examTraps: ExamTrap[] = [
         points: [
           "The customer owns the key material and supplies it on every PUT and GET; S3 does not store the key.",
           "Requests carry the customer algorithm, key, and key-MD5 headers, and S3 rejects SSE-C over HTTP, so HTTPS is mandatory.",
+          "Since April 2026, S3 blocks SSE-C by default on new general purpose buckets. You must enable it with PutBucketEncryption first.",
           "Losing the object-to-key mapping loses the data; the customer also owns rotation and secure key distribution.",
           "KMS policies and KMS CloudTrail events do not apply because AWS KMS is not involved.",
           "S3 performs the encryption, so SSE-C is not client-side encryption and plaintext enters the S3 service boundary.",
@@ -513,6 +514,7 @@ export const examTraps: ExamTrap[] = [
           "SQL queries can search and correlate event fields across long retention periods, accounts, and Regions in an organization store.",
           "CloudTrail events provide actor identity, event time, source IP, API name, request parameters, and response details when recorded.",
           "Lake is an audit and investigation store; a query does not continuously evaluate resource compliance or repair a setting.",
+          "Lake closed to new customers on May 31, 2026. Existing customers keep it, and AWS points new ones to CloudWatch.",
           "Use it for API sequence analysis and attribution beyond the limited account-and-Region event history lookup.",
         ],
       },

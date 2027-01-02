@@ -279,11 +279,11 @@ export const policyLabs: PolicyLab[] = [
   },
   {
     id: "POL-08",
-    title: "The TLS deny never matches",
+    title: "The TLS deny uses the wrong operator",
     policyType: "S3 bucket policy with a broken condition",
     domainId: "data-protection",
     brief:
-      "The author wanted to deny any S3 request that is not TLS. The policy was accepted by the API. Click the line that stops it from matching real HTTP calls.",
+      "The author wanted to deny any S3 request that is not TLS. The policy was accepted by the API. Click the line that uses the wrong operator for this condition key.",
     policy: `{
   "Version": "2012-10-17",
   "Statement": [
@@ -313,14 +313,14 @@ export const policyLabs: PolicyLab[] = [
     mode: "line",
     correctLineIncludes: "StringEquals",
     decisiveLayer: "Resource-Based Policy",
-    layerPrompt: "Which policy layer contains the fault that flips the intended deny into an allow?",
+    layerPrompt: "Which policy layer contains the faulty condition in the intended TLS deny?",
     layerRationale:
-      "The broken condition is in the bucket policy. Its Deny was meant to stop the call; because it never applies, the existing identity allow goes through.",
+      "The faulty condition is in the bucket policy. Its Deny was meant to stop the call, but it does not use the operator AWS documents for this key. You cannot rely on it, and the identity policy already allows the read.",
     steps: [
-      "aws:SecureTransport is a boolean condition key. The operator that tests it is Bool, not StringEquals.",
-      "StringEquals looks for a string value. It does not match the boolean false on this request, so the Deny statement never applies.",
+      "aws:SecureTransport is a Boolean condition key. AWS documents Bool as the operator for Boolean keys, not StringEquals.",
+      "StringEquals is a string operator. AWS does not document a result for it on this Boolean key, so do not assume the Deny matches. IAM Access Analyzer policy validation has a type-mismatch warning for operators that do not fit the key.",
       "The policy is syntactically valid, which is why IAM or S3 accepted it. A valid policy can still be the wrong control.",
-      "The request then depends on the identity allow. Over HTTP, GetObject is allowed. That is the opposite of the author's intent.",
+      "If the Deny does not match, the request depends on the identity allow, and GetObject succeeds over HTTP. That is the opposite of the author's intent.",
       "Replace StringEquals with Bool and keep the value false. Add a separate Allow for the readers you actually want.",
     ],
   },

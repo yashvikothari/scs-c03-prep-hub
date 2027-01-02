@@ -160,11 +160,11 @@ export const flashcards: Flashcard[] = [
     domainId: "infrastructure",
     service: "VPC",
     prompt:
-      "A stateful security group allows inbound 443 from the load balancer. A stateless NACL in front of the subnet allows inbound 443 and nothing else. Clients connect, then hang. Why?",
+      "A stateful security group allows inbound 443 from the load balancer. A stateless NACL in front of the subnet allows inbound 443 and nothing else. Client connections time out. Why?",
     answerTitle: "The NACL is dropping the return traffic",
     bullets: [
       "Security groups are stateful. Return traffic is allowed automatically.",
-      "NACLs are stateless. The ephemeral response ports need an outbound allow, and the inbound reply path needs the matching rule.",
+      "NACLs are stateless. Replies to the client's ephemeral ports need an outbound allow. Without it the TCP handshake never completes.",
       "Do not 'fix' this by opening the security group to 0.0.0.0/0.",
       "Prefer security groups for application policy and keep NACLs as coarse, numbered backstops.",
     ],
@@ -248,7 +248,7 @@ export const flashcards: Flashcard[] = [
     answerTitle: "Explicit deny wins. The SCP did not grant AdministratorAccess.",
     bullets: [
       "The identity policy grants admin. The SCP filters it. StopLogging matches an explicit deny and is denied.",
-      "SCPs never grant permissions. Removing the SCP would not, by itself, give the role anything.",
+      "SCPs never grant permissions. If this deny were removed, StopLogging would work because the identity policy allows it, not because of the SCP.",
       "SCPs do not apply to the management account. Do not put this trail's only copy of admin there and call it protected.",
       "A permissions boundary in the member account is a different ceiling. You may need both.",
     ],
@@ -262,8 +262,8 @@ export const flashcards: Flashcard[] = [
     answerTitle: "Require sts:ExternalId, and do not rely on the vendor account ID alone",
     bullets: [
       "The trust already names the vendor principal. A confused deputy uses that legitimate principal to act on your behalf.",
-      "sts:ExternalId is a shared secret in the trust condition, checked on AssumeRole. It is not a second IAM principal.",
-      "Do not put the external ID in a ticket screenshot or a public repo.",
+      "sts:ExternalId is a unique identifier that the vendor generates for each customer. The trust condition checks it on AssumeRole. It is not a second IAM principal.",
+      "AWS does not treat the external ID as a secret. Protection comes from the vendor using a different value for every customer and always sending the right one.",
       "If the caller is your own EC2 role, prefer a network condition such as aws:SourceVpce over an external ID.",
     ],
   },
@@ -347,7 +347,7 @@ export const flashcards: Flashcard[] = [
     bullets: [
       "Ciphertext is bound to the original key id. A new CMK does not decrypt it, even if the alias now points at the new key.",
       "Call CancelKeyDeletion, then EnableKey, then restore the key policy.",
-      "If the key policy locked every IAM admin out, use the account root break-glass. Root can recover a key in that account.",
+      "Root has no automatic access to a KMS key. If the key policy no longer allows any principal you control, contact AWS Support to regain access.",
       "Imported-material deletion is immediate and is a different runbook: reimport the same material. Check origin before you choose.",
     ],
   },
@@ -385,9 +385,9 @@ export const flashcards: Flashcard[] = [
     service: "Security Hub",
     prompt:
       "Each account has a few Config rules and a local Security Hub. Auditors want one queue and one place to see failed controls. What is the architecture?",
-    answerTitle: "Delegated admin, central configuration, and an aggregator",
+    answerTitle: "Delegated admin, organization-wide policy, and an aggregator",
     bullets: [
-      "Register a Security Hub delegated admin and aggregate findings from the members.",
+      "Register a Security Hub delegated admin and aggregate findings from the members. Use Security Hub CSPM declarative policies to set standards and controls; central configuration is now the legacy method.",
       "Use organization Config rules or conformance packs plus a configuration aggregator so you are not logging into every account.",
       "Security Hub standards are not a replacement for CloudTrail. They tell you a control failed, and CloudTrail tells you who changed it.",
       "Cross-region aggregation is a setting, not an assumption.",
@@ -585,7 +585,7 @@ export const flashcards: Flashcard[] = [
     bullets: [
       "A trail continuously delivers selected events as log files to S3 and can also send them to CloudWatch Logs; protect that bucket with retention and log-file validation.",
       "A CloudTrail Lake event data store ingests events for SQL analysis with its own retention setting. It is not the continuous S3 log-delivery mechanism required by the audit archive.",
-      "Exporting Lake query results to S3 is not equivalent to retaining the complete signed trail. Configure selectors and retention independently for both stores.",
+      "Exporting Lake query results to S3 is not equivalent to retaining the complete signed trail. Configure selectors and retention independently for both stores. Lake closed to new customers on May 31, 2026, so a new design should look at CloudWatch for the query side.",
       "CloudTrail Event history is also not the answer: it provides a regional, 90-day view of management events and is not a seven-year archive.",
     ],
   },
@@ -920,7 +920,7 @@ export const flashcards: Flashcard[] = [
     answerTitle: "Limit the chain to one hour and require source identity",
     bullets: [
       "A role-chained AssumeRole session is limited to 3,600 seconds even when Evidence has a larger MaxSessionDuration; request one hour or less.",
-      "Allow sts:SetSourceIdentity in the trust policy and constrain the sts:SourceIdentity condition key to a stable workforce identifier. The value persists through later chained sessions and appears in CloudTrail sessionContext.sourceIdentity.",
+      "Allow sts:SetSourceIdentity in both the caller's permissions policy and the role trust policy, and constrain the sts:SourceIdentity condition key to a stable workforce identifier. The value persists through later chained sessions and appears in CloudTrail sessionContext.sourceIdentity.",
       "Use session tags for ABAC only when the trust policy permits sts:TagSession, and mark required tag keys transitive if they must survive role chaining.",
       "Do not use RoleSessionName as the sole identity proof because callers can often choose it. Retain the original issuer, source identity, MFA context, and session tags in the audit trail.",
     ],
@@ -1242,7 +1242,7 @@ export const flashcards: Flashcard[] = [
     answerTitle: "Artifact supplies AWS reports; Audit Manager collects customer evidence",
     bullets: [
       "Use AWS Artifact to download available AWS compliance reports and manage supported agreements; those reports describe AWS's controls, not the customer's quarterly operation.",
-      "Use AWS Audit Manager with an appropriate or custom framework to collect and organize evidence from supported AWS sources for the customer's control assessment.",
+      "Use AWS Audit Manager with an appropriate or custom framework to collect and organize evidence from supported AWS sources for the customer's control assessment. It closed to new customers on April 30, 2026; AWS points new customers to AWS Config conformance packs.",
       "Audit Manager evidence collection assists an assessment but does not certify compliance or replace an assessor's review of scope, ownership, and exceptions.",
       "Security Hub CSPM findings can inform security posture and control evidence, while CloudTrail and Config remain the detailed activity and configuration sources for the review.",
     ],
